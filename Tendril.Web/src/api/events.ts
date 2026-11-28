@@ -4,6 +4,7 @@ import type {
   EventStatus,
   Guid,
   PendingEventReviewDto,
+  PotentiallyRemovedEvent,
 } from '../types/api';
 import { apiGet, apiPatch, apiPost } from './client';
 
@@ -72,6 +73,10 @@ export const EventsApi = {
 
   getPending(signal?: AbortSignal): Promise<PendingEventReviewDto[]> {
     return apiGet('/events/pending', signal);
+  },
+
+  getPotentiallyRemoved(signal?: AbortSignal): Promise<PotentiallyRemovedEvent[]> {
+    return apiGet('/events/potentially-removed', signal);
   },
 
   getPendingById(

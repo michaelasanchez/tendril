@@ -1,7 +1,7 @@
 import cn from 'classnames';
 import { differenceInDays, format, startOfDay } from 'date-fns';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Badge, Card, Col, Form, Row, Spinner } from 'react-bootstrap';
+import { Badge, Card, Col, Form, Nav, Row, Spinner } from 'react-bootstrap';
 import { useNavigate } from 'react-router';
 import { CategoriesApi } from '../../api/categories';
 import { EventsApi } from '../../api/events';
@@ -10,6 +10,7 @@ import { SquareButton as Button } from '../../components/button';
 import { FormDate, FormSelect } from '../../components/form';
 import { Icon } from '../../components/Icon';
 import { ReviewEventCard } from '../../events';
+import { PotentiallyRemovedEventsTab } from './PotentiallyRemovedEventsTab';
 import { pageStyles } from '../../styles';
 import type {
   Category,
@@ -35,6 +36,7 @@ export const EventReviewPage: React.FC = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [scrapers, setScrapers] = useState<ScraperDefinition[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'pending' | 'removed'>('pending');
 
   const [filter, setFilter] = useState<EventFilter>({
     from: format(new Date(), 'yyyy-MM-dd'),
@@ -116,34 +118,57 @@ export const EventReviewPage: React.FC = () => {
     <section className="container-fluid py-4">
       <div className={pageStyles.pageHeader}>
         <h2>
-          Event Review (
-          {loading ? (
-            <Spinner animation="border" variant="light" size="sm" />
-          ) : (
-            reviewPayloads.length
-          )}
-          )
+          Event Review
         </h2>
-        <div className="d-flex gap-3">
-          <FormSelect
-            inline
-            label="Scraper"
-            value={filter.scraperId ?? ''}
-            onChange={(scraperId) => setFilter((f) => ({ ...f, scraperId }))}
-            options={[
-              { value: '', label: '' },
-              ...scrapers.map((s) => ({ value: s.id, label: s.name })),
-            ]}
-          />
-          <FormDate
-            inline
-            label="From"
-            value={filter.from ?? ''}
-            onChange={(from) => setFilter((f) => ({ ...f, from }))}
-          />
-        </div>
+        {activeTab === 'pending' && (
+          <div className="d-flex gap-3">
+            <FormSelect
+              inline
+              label="Scraper"
+              value={filter.scraperId ?? ''}
+              onChange={(scraperId) => setFilter((f) => ({ ...f, scraperId }))}
+              options={[
+                { value: '', label: '' },
+                ...scrapers.map((s) => ({ value: s.id, label: s.name })),
+              ]}
+            />
+            <FormDate
+              inline
+              label="From"
+              value={filter.from ?? ''}
+              onChange={(from) => setFilter((f) => ({ ...f, from }))}
+            />
+          </div>
+        )}
       </div>
 
+      <Nav
+        variant="tabs"
+        activeKey={activeTab}
+        onSelect={(key) => {
+          if (key === 'pending' || key === 'removed') setActiveTab(key);
+        }}
+        className="mb-3"
+      >
+        <Nav.Item>
+          <Nav.Link eventKey="pending">
+            Pending review
+            {loading ? (
+              <Spinner animation="border" size="sm" className="ms-2" />
+            ) : (
+              ` (${reviewPayloads.length})`
+            )}
+          </Nav.Link>
+        </Nav.Item>
+        <Nav.Item>
+          <Nav.Link eventKey="removed">Potentially removed</Nav.Link>
+        </Nav.Item>
+      </Nav>
+
+      {activeTab === 'removed' ? (
+        <PotentiallyRemovedEventsTab />
+      ) : (
+        <>
       <Card className={styles.reviewControls}>
         <Card.Body>
           <div className={styles.reviewControlsHeader}>
@@ -441,6 +466,8 @@ export const EventReviewPage: React.FC = () => {
           },
         )}
       </div>
+        </>
+      )}
     </section>
   );
 };

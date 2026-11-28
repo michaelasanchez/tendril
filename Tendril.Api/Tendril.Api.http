@@ -4,3 +4,9 @@ GET {{Tendril.Api_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+### Get published events missing from successful scraper attempts
+GET {{Tendril.Api_HostAddress}}/events/potentially-removed
+Accept: application/json
+
+###

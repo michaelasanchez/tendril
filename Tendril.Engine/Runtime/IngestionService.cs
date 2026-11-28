@@ -309,6 +309,7 @@ public class IngestionService(
             }
 
             rawEvent.Outcome = ScrapedEventOutcome.Skipped;
+            await events.UpdateAsync(existingEvent);
 
             return (mappedEvent, "skipped", $"Skipped - No changes - [{existingEvent.Title}]({existingEvent.Id})");
         }

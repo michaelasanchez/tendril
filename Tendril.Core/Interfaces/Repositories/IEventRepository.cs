@@ -12,6 +12,7 @@ public interface IEventRepository
     Task<List<Event>> GetByIds(List<Guid> eventIds, CancellationToken ct = default);
     Task<List<Event>> GetByScraperIdAsync(Guid id, DateTimeOffset? startDate, DateTimeOffset? endDate, CancellationToken ct = default);
     Task<List<Event>> GetByStatus(EventStatus status, CancellationToken ct = default);
+    Task<List<EventAbsence>> GetPotentiallyRemoved(CancellationToken ct = default);
     Task<List<Event>> GetPotentialMatches(DateTime startWindow, DateTime endWindow, Event pendingEvent, CancellationToken ct = default);
     Task AddAsync(Event ev, CancellationToken ct = default);
     Task UpdateAsync(Event ev, CancellationToken ct = default);

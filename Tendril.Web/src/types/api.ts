@@ -356,6 +356,14 @@ export interface PendingEventReviewDto {
   scraperId: Guid;
 }
 
+export interface PotentiallyRemovedEvent {
+  event: Event;
+  scraperId: Guid;
+  scraperName: string;
+  lastSeenUtc: string;
+  attemptsSinceSeen: number;
+}
+
 export type LogLevel = 'Information' | 'Warning' | 'Error';
 
 export interface ScrapeRunLog {

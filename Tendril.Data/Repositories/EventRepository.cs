@@ -150,6 +150,44 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
             .ToListAsync(ct);
     }
 
+    public async Task<List<EventAbsence>> GetPotentiallyRemoved(CancellationToken ct = default)
+    {
+        var successfulAttempts = _context.AttemptHistory
+            .Where(a =>
+                a.Status == AttemptStatus.Succeeded &&
+                a.Extracted > 0 &&
+                a.Mapped > 0 &&
+                a.Errored == 0);
+
+        var candidates = await _context.Events
+            .Include(e => e.Category)
+            .Include(e => e.Venue)
+            .Include(e => e.Scraper)
+            .Include(e => e.LastSeenAttempt)
+            .AsNoTracking()
+            .Where(e => e.Status == EventStatus.Published)
+            .Select(e => new
+            {
+                Event = e,
+                LastSeenUtc = e.LastSeenAttempt == null
+                    ? e.ScrapedAtUtc
+                    : e.LastSeenAttempt.StartTimeUtc,
+                AttemptsSinceSeen = successfulAttempts.Count(a =>
+                    a.ScraperDefinitionId == e.ScraperDefinitionId &&
+                    a.StartTimeUtc > (e.LastSeenAttempt == null
+                        ? e.ScrapedAtUtc
+                        : e.LastSeenAttempt.StartTimeUtc))
+            })
+            .Where(e => e.AttemptsSinceSeen > 0)
+            .OrderByDescending(e => e.AttemptsSinceSeen)
+            .ThenBy(e => e.Event.StartUtc)
+            .ToListAsync(ct);
+
+        return candidates
+            .Select(e => new EventAbsence(e.Event, e.LastSeenUtc, e.AttemptsSinceSeen))
+            .ToList();
+    }
+
     public async Task<List<Event>> GetPotentialMatches(
         DateTime startWindow,
         DateTime endWindow,

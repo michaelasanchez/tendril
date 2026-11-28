@@ -119,6 +119,20 @@ public class EventsController(IEventRepository events, IEventRevisionRepository 
         return Ok(reviewList);
     }
 
+    [HttpGet("potentially-removed")]
+    public async Task<ActionResult<IEnumerable<PotentiallyRemovedEventDto>>> GetPotentiallyRemoved(
+        CancellationToken cancellationToken)
+    {
+        var absences = await events.GetPotentiallyRemoved(cancellationToken);
+
+        return Ok(absences.Select(absence => new PotentiallyRemovedEventDto(
+            mapper.Map<EventDto>(absence.Event),
+            absence.Event.ScraperDefinitionId,
+            absence.Event.Scraper.Name,
+            absence.LastSeenUtc,
+            absence.AttemptsSinceSeen)));
+    }
+
     [HttpGet("pending/{eventId}")]
     public async Task<ActionResult<PendingEventReviewDto>> GetPendingReview(
         Guid eventId,
