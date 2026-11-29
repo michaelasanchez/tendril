@@ -74,6 +74,7 @@ export const OutputTab: React.FC<Props> = ({
   });
   const [stats, setStats] = useState<Stats>(defaultStats());
   const [selectedIds, setSelectedIds] = useState<Set<Guid>>(() => new Set());
+  const [titleSearch, setTitleSearch] = useState('');
   const eventRowRefs = useRef(new Map<Guid, HTMLDivElement>());
 
   useEffect(() => {
@@ -144,6 +145,13 @@ export const OutputTab: React.FC<Props> = ({
       filtered = filtered.filter((e) => e.status !== 'Suppressed');
     }
 
+    const searchTerm = titleSearch.trim().toLowerCase();
+    if (searchTerm) {
+      filtered = filtered.filter((event) =>
+        event.title.toLowerCase().includes(searchTerm),
+      );
+    }
+
     var categories = Object.keys(stats.category);
 
     categories.forEach((c) => {
@@ -153,7 +161,7 @@ export const OutputTab: React.FC<Props> = ({
     });
 
     return filtered;
-  }, [events, show]);
+  }, [events, show, titleSearch]);
 
   useEffect(() => {
     const visibleIds = new Set(filteredEvents.map((event) => event.id));
@@ -328,6 +336,14 @@ export const OutputTab: React.FC<Props> = ({
           <strong aria-live="polite">
             {selectedEvents.length} selected
           </strong>
+          <Form.Control
+            type="search"
+            aria-label="Search events by title"
+            placeholder="Search event titles..."
+            value={titleSearch}
+            onChange={(event) => setTitleSearch(event.target.value)}
+            style={{ flex: '1 1 16rem', maxWidth: '24rem' }}
+          />
           {selectedEvents.length > 0 && (
             <>
               <FormSelect
