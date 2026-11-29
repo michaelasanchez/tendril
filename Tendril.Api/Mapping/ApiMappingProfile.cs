@@ -45,6 +45,8 @@ public class ApiMappingProfile : Profile
 
         CreateMap<Category, CategoryDto>();
 
+        CreateMap<EventGroup, EventGroupDto>();
+
         CreateMap<Tag, TagDto>();
 
         CreateMap<Venue, VenueDto>();

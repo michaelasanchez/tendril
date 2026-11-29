@@ -323,8 +323,14 @@ export interface EventResponse extends PagedResponse<Event> {
 
 export type EventStatus = 'Pending' | 'Published' | 'Suppressed';
 
+export interface EventGroup {
+  id: Guid;
+  name: string | null;
+}
+
 export interface Event {
   id: Guid;
+  eventGroupId: Guid | null;
   title: string;
   location: string;
   description: string;

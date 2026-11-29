@@ -243,6 +243,15 @@ public class EventsController(IEventRepository events, IEventRevisionRepository 
             e.CategoryId = request.CategoryId;
         }
 
+        if (request.EventGroupId is Guid eventGroupId)
+        {
+            e.EventGroupId = eventGroupId;
+        }
+        else if (request.ClearEventGroup)
+        {
+            e.EventGroupId = null;
+        }
+
         if (request.Status is EventStatus status)
         {
             e.Status = status;

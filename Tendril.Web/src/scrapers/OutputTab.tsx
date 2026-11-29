@@ -1,14 +1,16 @@
 import cn from 'classnames';
 import { format, startOfDay } from 'date-fns';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Card, Form } from 'react-bootstrap';
+import { Card, Form, Modal } from 'react-bootstrap';
+import { EventGroupsApi } from '../api/eventGroups';
 import { EventsApi } from '../api/events';
 import NoImage from '../assets/no-image.svg';
 import { SquareButton as Button, SquareButton } from '../components/button';
 import { FormCheck, FormSelect } from '../components/form';
+import { FormDropdown } from '../components/form/FormDropdown';
 import { Icon } from '../components/Icon';
 import { cardStyles, pageStyles } from '../styles';
-import type { Category, Event, Guid } from '../types/api';
+import type { Category, Event, EventGroup, Guid } from '../types/api';
 import styles from './Tab.module.css';
 
 interface Props {
@@ -56,6 +58,8 @@ const defaultStats = (): Stats => ({
 });
 
 const today = startOfDay(new Date());
+const ungroupedFilterKey = '__ungrouped__';
+const allEventGroupsFilterKey = '__all__';
 
 export const OutputTab: React.FC<Props> = ({
   scraperId,
@@ -75,6 +79,15 @@ export const OutputTab: React.FC<Props> = ({
   const [stats, setStats] = useState<Stats>(defaultStats());
   const [selectedIds, setSelectedIds] = useState<Set<Guid>>(() => new Set());
   const [titleSearch, setTitleSearch] = useState('');
+  const [eventGroupFilter, setEventGroupFilter] = useState(
+    allEventGroupsFilterKey,
+  );
+  const [eventGroups, setEventGroups] = useState<EventGroup[]>([]);
+  const [loadingEventGroups, setLoadingEventGroups] = useState(false);
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [creatingGroup, setCreatingGroup] = useState(false);
+  const [createGroupError, setCreateGroupError] = useState<string | null>(null);
   const eventRowRefs = useRef(new Map<Guid, HTMLDivElement>());
 
   useEffect(() => {
@@ -113,15 +126,91 @@ export const OutputTab: React.FC<Props> = ({
       }, {} as ShowCategory);
 
       setStats(stats);
-      setShow({
-        ...show,
+      setShow((current) => ({
+        ...current,
         category: categories,
-      });
+      }));
     }
   }, [events]);
 
   useEffect(() => {
     setSelectedIds(new Set());
+    setEventGroupFilter(allEventGroupsFilterKey);
+  }, [scraperId]);
+
+  const availableEventGroups = useMemo(() => {
+    const usedGroupIds = new Set(
+      events.flatMap((event) =>
+        event.eventGroupId ? [event.eventGroupId] : [],
+      ),
+    );
+
+    return eventGroups.filter((group) => usedGroupIds.has(group.id));
+  }, [events, eventGroups]);
+
+  const eventGroupCounts = useMemo(
+    () =>
+      events.reduce(
+        (counts, event) => {
+          const key = event.eventGroupId ?? ungroupedFilterKey;
+          counts[key] = (counts[key] ?? 0) + 1;
+          return counts;
+        },
+        {} as Record<string, number>,
+      ),
+    [events],
+  );
+
+  const eventGroupFilterTitle =
+    eventGroupFilter === allEventGroupsFilterKey
+      ? 'All event groups'
+      : eventGroupFilter === ungroupedFilterKey
+        ? 'No group'
+        : (availableEventGroups.find((group) => group.id === eventGroupFilter)
+            ?.name ?? 'Selected group');
+
+  const eventGroupFilterOptions = [
+    {
+      value: allEventGroupsFilterKey,
+      label: `All events (${events.length})`,
+      action: () => setEventGroupFilter(allEventGroupsFilterKey),
+    },
+    {
+      value: ungroupedFilterKey,
+      label: `No group (${eventGroupCounts[ungroupedFilterKey] ?? 0})`,
+      action: () => setEventGroupFilter(ungroupedFilterKey),
+    },
+    ...availableEventGroups.map((group) => ({
+      value: group.id,
+      label: `${group.name ?? '(Unnamed group)'} (${eventGroupCounts[group.id] ?? 0})`,
+      action: () => setEventGroupFilter(group.id),
+    })),
+  ];
+
+  useEffect(() => {
+    if (scraperId === 'new') {
+      setEventGroups([]);
+      setLoadingEventGroups(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setLoadingEventGroups(true);
+
+    EventGroupsApi.getAll(controller.signal)
+      .then(setEventGroups)
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          console.error('Failed to load event groups', error);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingEventGroups(false);
+        }
+      });
+
+    return () => controller.abort();
   }, [scraperId]);
 
   const filteredEvents = useMemo(() => {
@@ -160,8 +249,16 @@ export const OutputTab: React.FC<Props> = ({
       }
     });
 
+    if (eventGroupFilter === ungroupedFilterKey) {
+      filtered = filtered.filter((event) => event.eventGroupId == null);
+    } else if (eventGroupFilter !== allEventGroupsFilterKey) {
+      filtered = filtered.filter(
+        (event) => event.eventGroupId === eventGroupFilter,
+      );
+    }
+
     return filtered;
-  }, [events, show, titleSearch]);
+  }, [events, eventGroupFilter, show, titleSearch]);
 
   useEffect(() => {
     const visibleIds = new Set(filteredEvents.map((event) => event.id));
@@ -210,6 +307,37 @@ export const OutputTab: React.FC<Props> = ({
       selectedEvents.map((event) => event.id),
       patch,
     ).then(loadEvents);
+
+  const updateEventGroup = (eventId: Guid, groupId: string) =>
+    EventsApi.patch(
+      eventId,
+      groupId ? { eventGroupId: groupId } : { clearEventGroup: true },
+    ).then(loadEvents);
+
+  const createGroupForSelection = async () => {
+    const name = newGroupName.trim();
+    if (!name || selectedEvents.length === 0 || creatingGroup) return;
+
+    setCreatingGroup(true);
+    setCreateGroupError(null);
+
+    try {
+      const eventGroup = await EventGroupsApi.create({ name });
+      await EventsApi.patchMany(
+        selectedEvents.map((event) => event.id),
+        { eventGroupId: eventGroup.id },
+      );
+      setEventGroups((current) => [...current, eventGroup]);
+      await loadEvents();
+      setShowCreateGroup(false);
+      setNewGroupName('');
+    } catch (error) {
+      console.error('Failed to create and assign event group', error);
+      setCreateGroupError('Could not create and assign the event group.');
+    } finally {
+      setCreatingGroup(false);
+    }
+  };
 
   return (
     <>
@@ -306,7 +434,6 @@ export const OutputTab: React.FC<Props> = ({
               </div>
             ))}
           </div>
-          <div></div>
         </Card.Body>
       </Card>
       <Card className={cn(cardStyles.BgCard, cardStyles.MarginBottom)}>
@@ -328,14 +455,10 @@ export const OutputTab: React.FC<Props> = ({
                   someVisibleSelected && !allVisibleSelected;
               }
             }}
-            onChange={(event) =>
-              toggleVisibleSelection(event.target.checked)
-            }
+            onChange={(event) => toggleVisibleSelection(event.target.checked)}
             disabled={filteredEvents.length === 0}
           />
-          <strong aria-live="polite">
-            {selectedEvents.length} selected
-          </strong>
+          <strong aria-live="polite">{selectedEvents.length} selected</strong>
           <Form.Control
             type="search"
             aria-label="Search events by title"
@@ -343,6 +466,11 @@ export const OutputTab: React.FC<Props> = ({
             value={titleSearch}
             onChange={(event) => setTitleSearch(event.target.value)}
             style={{ flex: '1 1 16rem', maxWidth: '24rem' }}
+          />
+          <FormDropdown
+            id="output-event-group-filter"
+            title={`Event group: ${eventGroupFilterTitle}`}
+            options={eventGroupFilterOptions}
           />
           {selectedEvents.length > 0 && (
             <>
@@ -364,6 +492,36 @@ export const OutputTab: React.FC<Props> = ({
                   }
                 }}
               />
+              <FormSelect
+                value="__select__"
+                disabled={loadingEventGroups}
+                options={[
+                  { value: '__select__', label: 'Change event group...' },
+                  { value: '__none__', label: 'No group' },
+                  ...availableEventGroups.map((group) => ({
+                    value: group.id,
+                    label: group.name ?? '(Unnamed group)',
+                  })),
+                ]}
+                onChange={(value) => {
+                  if (value !== '__select__') {
+                    void applyBulkPatch(
+                      value === '__none__'
+                        ? { clearEventGroup: true }
+                        : { eventGroupId: value },
+                    );
+                  }
+                }}
+              />
+              <Button
+                onClick={() => {
+                  setNewGroupName('');
+                  setCreateGroupError(null);
+                  setShowCreateGroup(true);
+                }}
+              >
+                Create group...
+              </Button>
               {selectedEvents.some((event) => event.status !== 'Published') && (
                 <Button
                   onClick={() => void applyBulkPatch({ status: 'Published' })}
@@ -372,7 +530,9 @@ export const OutputTab: React.FC<Props> = ({
                 </Button>
               )}
               {selectedEvents.some((event) => event.status !== 'Pending') && (
-                <Button onClick={() => void applyBulkPatch({ status: 'Pending' })}>
+                <Button
+                  onClick={() => void applyBulkPatch({ status: 'Pending' })}
+                >
                   {selectedEvents.every(
                     (event) => event.status === 'Suppressed',
                   )
@@ -380,7 +540,9 @@ export const OutputTab: React.FC<Props> = ({
                     : 'Set pending'}
                 </Button>
               )}
-              {selectedEvents.some((event) => event.status !== 'Suppressed') && (
+              {selectedEvents.some(
+                (event) => event.status !== 'Suppressed',
+              ) && (
                 <Button
                   onClick={() => void applyBulkPatch({ status: 'Suppressed' })}
                 >
@@ -436,8 +598,7 @@ export const OutputTab: React.FC<Props> = ({
               );
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault();
-                const nextIndex =
-                  index + (event.key === 'ArrowDown' ? 1 : -1);
+                const nextIndex = index + (event.key === 'ArrowDown' ? 1 : -1);
                 if (nextIndex >= 0 && nextIndex < filteredEvents.length) {
                   eventRowRefs.current
                     .get(filteredEvents[nextIndex].id)
@@ -457,7 +618,9 @@ export const OutputTab: React.FC<Props> = ({
               onChange={() => toggleEventSelection(e.id)}
             />
             <Card
-              className={selectedIds.has(e.id) ? styles.SelectedEvent : undefined}
+              className={
+                selectedIds.has(e.id) ? styles.SelectedEvent : undefined
+              }
               style={{
                 display: 'flex',
                 flexDirection: 'row',
@@ -468,9 +631,7 @@ export const OutputTab: React.FC<Props> = ({
                   : e.status === 'Pending'
                     ? '2px dashed orange'
                     : undefined,
-                boxShadow: e.requiresReview
-                  ? '0 0 10px #c96f6f88'
-                  : undefined,
+                boxShadow: e.requiresReview ? '0 0 10px #c96f6f88' : undefined,
               }}
             >
               {
@@ -531,6 +692,7 @@ export const OutputTab: React.FC<Props> = ({
             </Card>
             <div style={{ minWidth: '120px', width: '120px' }}>
               <FormSelect
+                label="Category"
                 value={
                   categories?.find((c) => c.name == e.categoryName)?.id ?? ''
                 }
@@ -544,10 +706,22 @@ export const OutputTab: React.FC<Props> = ({
                 onChange={(value) =>
                   EventsApi.patch(e.id, {
                     categoryId: value || null,
-                  }).then(() =>
-                    loadEvents(),
-                  )
+                  }).then(() => loadEvents())
                 }
+              />
+              <FormSelect
+                className="mt-2"
+                label="Group"
+                value={e.eventGroupId ?? ''}
+                disabled={loadingEventGroups}
+                options={[
+                  { value: '', label: 'None' },
+                  ...availableEventGroups.map((group) => ({
+                    value: group.id,
+                    label: group.name ?? '(Unnamed group)',
+                  })),
+                ]}
+                onChange={(value) => void updateEventGroup(e.id, value)}
               />
             </div>
             <div className={styles.ActionContainer}>
@@ -587,6 +761,57 @@ export const OutputTab: React.FC<Props> = ({
           // <EventCard key={e.id} event={e} />
         ))}
       </div>
+      <Modal
+        show={showCreateGroup}
+        centered
+        onHide={() => {
+          if (!creatingGroup) setShowCreateGroup(false);
+        }}
+      >
+        <Modal.Header closeButton={!creatingGroup}>
+          <Modal.Title>Create event group</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <Form.Group>
+            <Form.Label>Group name</Form.Label>
+            <Form.Control
+              autoFocus
+              value={newGroupName}
+              onChange={(event) => setNewGroupName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  void createGroupForSelection();
+                }
+              }}
+            />
+          </Form.Group>
+          {createGroupError && (
+            <div className="text-danger mt-2" role="alert">
+              {createGroupError}
+            </div>
+          )}
+          <div className="text-muted mt-2">
+            This group will be assigned to {selectedEvents.length} selected
+            event{selectedEvents.length === 1 ? '' : 's'}.
+          </div>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button
+            disabled={creatingGroup}
+            onClick={() => setShowCreateGroup(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!newGroupName.trim() || creatingGroup}
+            onClick={() => void createGroupForSelection()}
+          >
+            {creatingGroup ? 'Creating...' : 'Create and assign'}
+          </Button>
+        </Modal.Footer>
+      </Modal>
     </>
   );
 };

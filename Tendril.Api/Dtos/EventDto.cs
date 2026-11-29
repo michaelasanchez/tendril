@@ -3,6 +3,7 @@
 public record EventDto
 {
     public Guid Id { get; set; }
+    public Guid? EventGroupId { get; set; }
 
     public string? VenueName { get; set; }
     public string? VenueUrl { get; set; }

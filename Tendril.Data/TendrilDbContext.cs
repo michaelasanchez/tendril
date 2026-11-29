@@ -8,6 +8,7 @@ public class TendrilDbContext(DbContextOptions<TendrilDbContext> options) : DbCo
 {
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Event> Events => Set<Event>();
+    public DbSet<EventGroup> EventGroups => Set<EventGroup>();
     public DbSet<EventRevision> EventRevisions => Set<EventRevision>();
     public DbSet<EventTag> EventTags => Set<EventTag>();
     public DbSet<RuleAssignment> RuleAssignments => Set<RuleAssignment>();
@@ -31,6 +32,7 @@ public class TendrilDbContext(DbContextOptions<TendrilDbContext> options) : DbCo
         modelBuilder.ApplyConfiguration(new ApiParameterConfig());
         modelBuilder.ApplyConfiguration(new CategoryConfig());
         modelBuilder.ApplyConfiguration(new EventConfig());
+        modelBuilder.ApplyConfiguration(new EventGroupConfig());
         modelBuilder.ApplyConfiguration(new EventRevisionConfig());
         modelBuilder.ApplyConfiguration(new EventTagConfig());
         modelBuilder.ApplyConfiguration(new RuleAssignmentConfig());

@@ -10,6 +10,8 @@ import { apiGet, apiPatch, apiPost } from './client';
 
 export interface PatchEventRequest {
   categoryId?: Guid | null;
+  eventGroupId?: Guid;
+  clearEventGroup?: boolean;
   status?: EventStatus;
   requiresReview?: boolean;
 }

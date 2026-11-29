@@ -13,6 +13,9 @@ public class Event
     public ScraperAttemptHistory? LastSeenAttempt { get; set; }
     public ICollection<EventRevision> Revisions { get; set; } = [];
 
+    public Guid? EventGroupId { get; set; }
+    public EventGroup? EventGroup { get; set; }
+
     public Guid? CategoryId { get; set; }
     public Category? Category { get; set; } = null!;
 

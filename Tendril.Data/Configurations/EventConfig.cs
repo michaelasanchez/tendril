@@ -17,6 +17,11 @@ public class EventConfig : IEntityTypeConfiguration<Event>
             .HasForeignKey(x => x.LastSeenAttemptId)
             .OnDelete(DeleteBehavior.NoAction);
 
+        builder.HasOne(x => x.EventGroup)
+            .WithMany(x => x.Events)
+            .HasForeignKey(x => x.EventGroupId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         builder.HasOne(x => x.Category)
             .WithMany(x => x.Events)
             .HasForeignKey(x => x.CategoryId);

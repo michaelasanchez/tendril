@@ -13,11 +13,11 @@ import {
   EditTab,
   MappingRulesTab,
   RunsTab,
-  // RunsTab,
   SummaryTab,
 } from '../../scrapers';
 import { ClassificationRulesTab } from '../../scrapers/ClassificationRulesTab';
 import { OutputTab } from '../../scrapers/OutputTab';
+import { EventGroupsTab } from '../../scrapers/EventGroupsTab';
 import { pageStyles } from '../../styles';
 import type {
   ApiParameter,
@@ -38,7 +38,8 @@ type TabKey =
   | 'classification'
   | 'runs'
   | 'summary'
-  | 'output';
+  | 'output'
+  | 'event-groups';
 
 interface ScraperEditorPage {}
 
@@ -288,12 +289,19 @@ export const ScraperEditorPage: React.FC<ScraperEditorPage> = ({}) => {
             >
               Classification
             </Button>
-            <Button
+            {/* <Button
               variant={activeTab == 'summary' ? 'active' : 'default'}
               disabled={isNew}
               onClick={() => handleTabChange('summary')}
             >
               Summary
+            </Button> */}
+            <Button
+              variant={activeTab == 'event-groups' ? 'active' : 'default'}
+              disabled={isNew}
+              onClick={() => handleTabChange('event-groups')}
+            >
+              Groups
             </Button>
             <Button
               variant={activeTab == 'runs' ? 'active' : 'default'}
@@ -397,6 +405,9 @@ export const ScraperEditorPage: React.FC<ScraperEditorPage> = ({}) => {
               events={events}
               loadEvents={loadEvents}
             />
+          </Tab.Pane>
+          <Tab.Pane eventKey="event-groups">
+            <EventGroupsTab events={events} />
           </Tab.Pane>
         </Tab.Content>
       </Tab.Container>

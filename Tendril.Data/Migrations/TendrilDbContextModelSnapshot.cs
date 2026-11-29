@@ -117,6 +117,9 @@ namespace Tendril.Data.Migrations
                     b.Property<DateTimeOffset?>("EndUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("EventGroupId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ImageUrl")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -177,6 +180,8 @@ namespace Tendril.Data.Migrations
 
                     b.HasIndex("CategoryId");
 
+                    b.HasIndex("EventGroupId");
+
                     b.HasIndex("LastSeenAttemptId");
 
                     b.HasIndex("ScraperDefinitionId");
@@ -184,6 +189,20 @@ namespace Tendril.Data.Migrations
                     b.HasIndex("VenueId");
 
                     b.ToTable("Event", (string)null);
+                });
+
+            modelBuilder.Entity("Tendril.Core.Domain.Entities.EventGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("EventGroup", (string)null);
                 });
 
             modelBuilder.Entity("Tendril.Core.Domain.Entities.EventRevision", b =>
@@ -855,6 +874,11 @@ namespace Tendril.Data.Migrations
                         .WithMany("Events")
                         .HasForeignKey("CategoryId");
 
+                    b.HasOne("Tendril.Core.Domain.Entities.EventGroup", "EventGroup")
+                        .WithMany("Events")
+                        .HasForeignKey("EventGroupId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Tendril.Core.Domain.Entities.ScraperAttemptHistory", "LastSeenAttempt")
                         .WithMany()
                         .HasForeignKey("LastSeenAttemptId")
@@ -871,6 +895,8 @@ namespace Tendril.Data.Migrations
                         .HasForeignKey("VenueId");
 
                     b.Navigation("Category");
+
+                    b.Navigation("EventGroup");
 
                     b.Navigation("LastSeenAttempt");
 
@@ -1075,6 +1101,11 @@ namespace Tendril.Data.Migrations
                     b.Navigation("EventTags");
 
                     b.Navigation("Revisions");
+                });
+
+            modelBuilder.Entity("Tendril.Core.Domain.Entities.EventGroup", b =>
+                {
+                    b.Navigation("Events");
                 });
 
             modelBuilder.Entity("Tendril.Core.Domain.Entities.ScheduledTask", b =>

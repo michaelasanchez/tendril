@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<IScraperRepository, ScraperRepository>();
         services.AddScoped<IActionRepository, ActionRepository>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<IEventGroupRepository, EventGroupRepository>();
         services.AddScoped<ITagRepository, TagRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IVenueRepository, VenueRepository>();
