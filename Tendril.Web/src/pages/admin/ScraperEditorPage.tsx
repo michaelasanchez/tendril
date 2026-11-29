@@ -301,7 +301,7 @@ export const ScraperEditorPage: React.FC<ScraperEditorPage> = ({}) => {
               disabled={isNew}
               onClick={() => handleTabChange('event-groups')}
             >
-              Groups
+              Series
             </Button>
             <Button
               variant={activeTab == 'runs' ? 'active' : 'default'}

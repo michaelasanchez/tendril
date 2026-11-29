@@ -711,14 +711,14 @@ export const OutputTab: React.FC<Props> = ({
               />
               <FormSelect
                 className="mt-2"
-                label="Group"
+                label="Series"
                 value={e.eventGroupId ?? ''}
                 disabled={loadingEventGroups}
                 options={[
                   { value: '', label: 'None' },
                   ...availableEventGroups.map((group) => ({
                     value: group.id,
-                    label: group.name ?? '(Unnamed group)',
+                    label: group.name ?? '(Unnamed series)',
                   })),
                 ]}
                 onChange={(value) => void updateEventGroup(e.id, value)}
