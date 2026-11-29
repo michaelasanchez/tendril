@@ -77,6 +77,13 @@ export const EventsApi = {
     return apiGet('/events/pending', signal);
   },
 
+  getReview(
+    status: EventStatus = 'Pending',
+    signal?: AbortSignal,
+  ): Promise<PendingEventReviewDto[]> {
+    return apiGet(`/events/pending?status=${status}`, signal);
+  },
+
   getPotentiallyRemoved(signal?: AbortSignal): Promise<PotentiallyRemovedEvent[]> {
     return apiGet('/events/potentially-removed', signal);
   },

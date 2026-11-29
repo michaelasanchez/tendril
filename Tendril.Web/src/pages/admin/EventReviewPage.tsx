@@ -15,6 +15,7 @@ import { pageStyles } from '../../styles';
 import type {
   Category,
   Event,
+  EventStatus,
   Guid,
   PendingEventReviewDto,
   ScraperDefinition,
@@ -36,7 +37,12 @@ export const EventReviewPage: React.FC = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [scrapers, setScrapers] = useState<ScraperDefinition[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'pending' | 'removed'>('pending');
+  const [selectedKeepByReview, setSelectedKeepByReview] = useState<
+    Record<Guid, Guid>
+  >({});
+  const [activeTab, setActiveTab] = useState<
+    'pending' | 'published' | 'removed'
+  >('pending');
 
   const [filter, setFilter] = useState<EventFilter>({
     from: format(new Date(), 'yyyy-MM-dd'),
@@ -53,15 +59,18 @@ export const EventReviewPage: React.FC = () => {
         const startDate = pendingEvent.startDateTime ?? pendingEvent.startDate;
 
         return (
+          (activeTab !== 'published' || (potentialMatches?.length ?? 0) > 0) &&
           (!filter.from ||
             (startDate &&
               startOfDay(new Date(startDate)) >= new Date(filter.from))) &&
           (!filter.scraperId || scraperId === filter.scraperId) &&
           (!filter.conflictsOnly || (potentialMatches?.length ?? 0) > 0) &&
-          (!filter.hidePublished || pendingEvent.status !== 'Published')
+          (activeTab === 'published' ||
+            !filter.hidePublished ||
+            pendingEvent.status !== 'Published')
         );
       }),
-    [reviewPayloads, filter],
+    [reviewPayloads, filter, activeTab],
   );
 
   const conflictCount = reviewPayloads.filter(
@@ -71,16 +80,16 @@ export const EventReviewPage: React.FC = () => {
     ({ pendingEvent }) => pendingEvent.status === 'Published',
   ).length;
 
-  const loadData = useCallback(async (signal?: AbortSignal) => {
+  const loadData = useCallback(async (status: EventStatus, signal?: AbortSignal) => {
     setLoading(true);
     try {
-      // Calls your updated C# [HttpGet("pending-review")]
       const [reviewData, categoriesData, scrapersData] = await Promise.all([
-        EventsApi.getPending(signal),
+        EventsApi.getReview(status, signal),
         CategoriesApi.getAll(signal),
         ScrapersApi.getAll(signal),
       ]);
       setReviewPayloads(reviewData);
+      setSelectedKeepByReview({});
       setCategories(
         categoriesData.sort((a, b) => a.name.localeCompare(b.name)),
       );
@@ -109,10 +118,15 @@ export const EventReviewPage: React.FC = () => {
   );
 
   useEffect(() => {
+    if (activeTab === 'removed') return;
+
     const controller = new AbortController();
-    loadData(controller.signal);
+    loadData(
+      activeTab === 'published' ? 'Published' : 'Pending',
+      controller.signal,
+    );
     return () => controller.abort();
-  }, [loadData]);
+  }, [activeTab, loadData]);
 
   return (
     <section className="container-fluid py-4">
@@ -120,7 +134,7 @@ export const EventReviewPage: React.FC = () => {
         <h2>
           Event Review
         </h2>
-        {activeTab === 'pending' && (
+        {activeTab !== 'removed' && (
           <div className="d-flex gap-3">
             <FormSelect
               inline
@@ -146,7 +160,17 @@ export const EventReviewPage: React.FC = () => {
         variant="tabs"
         activeKey={activeTab}
         onSelect={(key) => {
-          if (key === 'pending' || key === 'removed') setActiveTab(key);
+          if (key === 'pending' || key === 'published' || key === 'removed') {
+            setActiveTab(key);
+            if (key === 'published') {
+              setFilter((current) => ({ ...current, from: null }));
+            } else if (key === 'pending') {
+              setFilter((current) => ({
+                ...current,
+                from: current.from ?? format(new Date(), 'yyyy-MM-dd'),
+              }));
+            }
+          }
         }}
         className="mb-3"
       >
@@ -157,6 +181,16 @@ export const EventReviewPage: React.FC = () => {
               <Spinner animation="border" size="sm" className="ms-2" />
             ) : (
               ` (${reviewPayloads.length})`
+            )}
+          </Nav.Link>
+        </Nav.Item>
+        <Nav.Item>
+          <Nav.Link eventKey="published">
+            Published duplicates
+            {loading ? (
+              <Spinner animation="border" size="sm" className="ms-2" />
+            ) : (
+              ` (${conflictCount})`
             )}
           </Nav.Link>
         </Nav.Item>
@@ -188,7 +222,7 @@ export const EventReviewPage: React.FC = () => {
               </span>
             </div>
           </div>
-          <div className={styles.reviewToggles}>
+          {activeTab === 'pending' && <div className={styles.reviewToggles}>
             <Form.Check
               id="event-review-conflicts-only"
               type="switch"
@@ -213,7 +247,7 @@ export const EventReviewPage: React.FC = () => {
                 }))
               }
             />
-          </div>
+          </div>}
         </Card.Body>
       </Card>
 
@@ -228,6 +262,41 @@ export const EventReviewPage: React.FC = () => {
             const hasConflict = potentialMatches && potentialMatches.length > 0;
             const isPending = pendingEvent.status === 'Pending';
             const isSuppressed = pendingEvent.status === 'Suppressed';
+            const selectedKeepId = selectedKeepByReview[pendingEvent.id];
+            const reviewEvents = [pendingEvent, ...potentialMatches];
+            const selectedKeepEvent = reviewEvents.find(
+              (event) => event.id === selectedKeepId,
+            );
+            const categoryTarget = selectedKeepEvent ?? pendingEvent;
+
+            const resolveSelectedEvent = async () => {
+              if (!selectedKeepEvent) return;
+
+              try {
+                if (
+                  activeTab === 'pending' &&
+                  selectedKeepEvent.id === pendingEvent.id
+                ) {
+                  await EventsApi.supersedeAndPublish(
+                    pendingEvent.id,
+                    potentialMatches.map((match) => match.id),
+                  );
+                } else {
+                  await EventsApi.patchMany(
+                    reviewEvents
+                      .filter((event) => event.id !== selectedKeepEvent.id)
+                      .map((event) => event.id),
+                    { status: 'Suppressed' },
+                  );
+                }
+              } catch (error) {
+                console.error('Failed to resolve duplicate review', error);
+              } finally {
+                await loadData(
+                  activeTab === 'published' ? 'Published' : 'Pending',
+                );
+              }
+            };
 
             return (
               <div
@@ -238,15 +307,22 @@ export const EventReviewPage: React.FC = () => {
               >
                 {hasConflict && (
                   <div className={styles.conflictHeader}>
-                    <Icon name="warning" /> Conflict Identified: This looks like
-                    an update to an existing live event
+                    <Icon name="warning" />
+                    {activeTab === 'published'
+                      ? 'Potential duplicate: both events are published'
+                      : 'Conflict Identified: This looks like an update to an existing live event'}
                   </div>
                 )}
 
                 <Row className="g-3 align-items-stretch">
                   {/* Left Side: The Raw Incoming Scraped Event */}
                   <Col lg={hasConflict ? 6 : 12}>
-                    <div className="position-relative h-100">
+                    <div
+                      className={cn(styles.reviewChoice, {
+                        [styles.selectedReviewChoice]:
+                          selectedKeepId === pendingEvent.id,
+                      })}
+                    >
                       <div className="d-flex gap-1 align-items-center">
                         <Badge
                           bg={
@@ -259,7 +335,9 @@ export const EventReviewPage: React.FC = () => {
                           text={isPending ? 'dark' : 'light'}
                           className={styles.statusBadge}
                         >
-                          {isPending
+                          {activeTab === 'published'
+                            ? 'PUBLISHED DUPLICATE'
+                            : isPending
                             ? 'INCOMING PENDING'
                             : isSuppressed
                               ? 'SUPPRESSED'
@@ -269,6 +347,27 @@ export const EventReviewPage: React.FC = () => {
                             'Unknown Scraper'}
                           )
                         </Badge>
+                        {hasConflict && (
+                          <Button
+                            size="sm"
+                            variant={
+                              selectedKeepId === pendingEvent.id
+                                ? 'success'
+                                : 'outline-success'
+                            }
+                            aria-pressed={selectedKeepId === pendingEvent.id}
+                            onClick={() =>
+                              setSelectedKeepByReview((current) => ({
+                                ...current,
+                                [pendingEvent.id]: pendingEvent.id,
+                              }))
+                            }
+                          >
+                            {selectedKeepId === pendingEvent.id
+                              ? 'Selected to keep'
+                              : 'Keep this event'}
+                          </Button>
+                        )}
                         <Button
                           size="xxs"
                           variant={
@@ -304,7 +403,12 @@ export const EventReviewPage: React.FC = () => {
                       <div className="d-flex flex-column gap-2 h-100 justify-content-center">
                         {potentialMatches.map((existingEvent) => (
                           <React.Fragment key={existingEvent.id}>
-                            <div className="position-relative opacity-75">
+                            <div
+                              className={cn(styles.reviewChoice, {
+                                [styles.selectedReviewChoice]:
+                                  selectedKeepId === existingEvent.id,
+                              })}
+                            >
                               <Badge
                                 bg={
                                   existingEvent.status === 'Suppressed'
@@ -318,6 +422,27 @@ export const EventReviewPage: React.FC = () => {
                                   : 'LIVE PUBLISHED (ID: '}
                                 {existingEvent.id.substring(0, 5)})
                               </Badge>
+                              <Button
+                                size="sm"
+                                variant={
+                                  selectedKeepId === existingEvent.id
+                                    ? 'success'
+                                    : 'outline-success'
+                                }
+                                aria-pressed={
+                                  selectedKeepId === existingEvent.id
+                                }
+                                onClick={() =>
+                                  setSelectedKeepByReview((current) => ({
+                                    ...current,
+                                    [pendingEvent.id]: existingEvent.id,
+                                  }))
+                                }
+                              >
+                                {selectedKeepId === existingEvent.id
+                                  ? 'Selected to keep'
+                                  : 'Keep this event'}
+                              </Button>
                               <ReviewEventCard e={existingEvent} />
                             </div>
                             <div>
@@ -376,10 +501,14 @@ export const EventReviewPage: React.FC = () => {
                                 {!comparison.matches && (
                                   <div className={styles.comparisonValues}>
                                     <span title={comparison.incoming}>
-                                      Incoming: {comparison.incoming}
+                                      {activeTab === 'published'
+                                        ? pendingEvent.title
+                                        : 'Incoming'}: {comparison.incoming}
                                     </span>
                                     <span title={comparison.existing}>
-                                      Existing: {comparison.existing}
+                                      {activeTab === 'published'
+                                        ? existingEvent.title
+                                        : 'Existing'}: {comparison.existing}
                                     </span>
                                   </div>
                                 )}
@@ -394,11 +523,11 @@ export const EventReviewPage: React.FC = () => {
 
                 {/* Universal Action Toolbar positioned cleanly underneath the cards */}
                 <div className="d-flex justify-content-between align-items-center mt-3 pt-2 gap-2 border-top border-secondary">
-                  <div style={{ width: '200px' }}>
+                  {(!hasConflict || selectedKeepEvent) && <div style={{ width: '200px' }}>
                     <FormSelect
                       value={
                         categories?.find(
-                          (c) => c.name === pendingEvent.categoryName,
+                          (c) => c.name === categoryTarget.categoryName,
                         )?.id ?? ''
                       }
                       options={[
@@ -409,56 +538,63 @@ export const EventReviewPage: React.FC = () => {
                         })),
                       ]}
                       onChange={(val) =>
-                        EventsApi.patch(pendingEvent.id, {
+                        EventsApi.patch(categoryTarget.id, {
                           categoryId: val,
-                        }).then(() => reloadEvent(pendingEvent.id))
+                        }).then(() => reloadEvent(categoryTarget.id))
                       }
                     />
-                  </div>
+                  </div>}
 
                   <div className="d-flex gap-2">
-                    <Button
-                      className="btn-success"
-                      onClick={() =>
-                        EventsApi.patch(pendingEvent.id, {
-                          status: 'Published',
-                        }).then(() => reloadEvent(pendingEvent.id))
-                      }
-                    >
-                      <Icon name="publish" /> Approve & Publish New
-                    </Button>
-
-                    {hasConflict && (
-                      <Button
-                        className="btn-info"
-                        onClick={() =>
-                          EventsApi.supersedeAndPublish(
-                            pendingEvent.id,
-                            potentialMatches.map((m) => m.id),
-                          )
-                            // TODO: error is thrown because no JSON is returned from the API
-                            .finally(() => {
-                              reloadEvent(pendingEvent.id);
-                              potentialMatches.every(
-                                (m) => (m.status = 'Suppressed'),
-                              );
-                            })
-                        }
-                      >
-                        <Icon name="merge" /> Replace
-                      </Button>
+                    {hasConflict ? (
+                      <>
+                        <Button
+                          className="btn-success"
+                          disabled={!selectedKeepEvent}
+                          onClick={() => void resolveSelectedEvent()}
+                        >
+                          <Icon name="publish" />{' '}
+                          {selectedKeepEvent
+                            ? `Keep "${selectedKeepEvent.title}"`
+                            : 'Select an event to keep'}
+                        </Button>
+                        {activeTab === 'pending' && (
+                          <Button
+                            className="btn-secondary"
+                            onClick={() =>
+                              EventsApi.patch(pendingEvent.id, {
+                                status: 'Suppressed',
+                              }).then(() => loadData('Pending'))
+                            }
+                          >
+                            <Icon name="archive" /> Reject incoming event
+                          </Button>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <Button
+                          className="btn-success"
+                          onClick={() =>
+                            EventsApi.patch(pendingEvent.id, {
+                              status: 'Published',
+                            }).then(() => reloadEvent(pendingEvent.id))
+                          }
+                        >
+                          <Icon name="publish" /> Approve & Publish New
+                        </Button>
+                        <Button
+                          className="btn-secondary"
+                          onClick={() =>
+                            EventsApi.patch(pendingEvent.id, {
+                              status: 'Suppressed',
+                            }).then(() => reloadEvent(pendingEvent.id))
+                          }
+                        >
+                          <Icon name="archive" /> Archive / Reject
+                        </Button>
+                      </>
                     )}
-
-                    <Button
-                      className="btn-secondary"
-                      onClick={() =>
-                        EventsApi.patch(pendingEvent.id, {
-                          status: 'Suppressed',
-                        }).then(() => reloadEvent(pendingEvent.id))
-                      }
-                    >
-                      <Icon name="archive" /> Archive / Reject
-                    </Button>
                   </div>
                 </div>
               </div>

@@ -33,7 +33,7 @@ public class IngestionService(
         logger.LogInformation("Starting ingestion for {Scraper}", scraper.Name);
 
         var start = DateTimeOffset.UtcNow;
-        int created = 0, updated = 0, mapped = 0, extracted = 0, errored = 0, skipped = 0;
+        int extracted = 0, mapped = 0, created = 0, updated = 0, skipped = 0, errored = 0;
 
         var yearTracker = new YearTracker(DateTimeOffset.UtcNow);
 
@@ -52,7 +52,7 @@ public class IngestionService(
         var errors = new List<string>();
 
         var rawEntities = new List<ScrapedEventRaw>();
-        var mappedEntities = new List<Event>();
+        var mappedEvents = new List<Event>();
         var summaries = new List<string>();
         var context = new ScrapeContext();
 
@@ -119,7 +119,7 @@ public class IngestionService(
                             mappedEvent.StatusAtUtc = DateTimeOffset.UtcNow;
                         }
 
-                        mappedEntities.Add(mappedEvent);
+                        mappedEvents.Add(mappedEvent);
                     }
 
                     summaries.Add(summary);
@@ -251,7 +251,9 @@ public class IngestionService(
         };
     }
 
-    private async Task<(Event? mappedEvent, string result, string message)> ProcessSingleEvent(
+    record ProcessedResult(Event? Event, string Result, string Message);
+
+    private async Task<ProcessedResult> ProcessSingleEvent(
         ScraperDefinition scraper,
         Guid attemptId,
         ScrapedEventRaw rawEvent,
@@ -265,14 +267,14 @@ public class IngestionService(
         {
             rawEvent.Outcome = ScrapedEventOutcome.Skipped;
 
-            return (mappedEvent, "skipped", "Skipped - Missing start date");
+            return new(mappedEvent, "skipped", "Skipped - Missing start date");
         }
 
         if (mappedEvent.Title == "(unmapped)")
         {
             rawEvent.Outcome = ScrapedEventOutcome.Skipped;
 
-            return (mappedEvent, "skipped", "Skipped - Mapping failed");
+            return new(mappedEvent, "skipped", "Skipped - Mapping failed");
         }
 
         classifier.ClassifyEvent(scraper, rawEvent, mappedEvent);
@@ -305,13 +307,13 @@ public class IngestionService(
                     ChangedFieldsJson = JsonSerializer.Serialize(revisions)
                 });
 
-                return (mappedEvent, "updated", $"Updated - [{existingEvent.Title}]({existingEvent.Id})");
+                return new(mappedEvent, "updated", $"Updated - [{existingEvent.Title}]({existingEvent.Id})");
             }
 
             rawEvent.Outcome = ScrapedEventOutcome.Skipped;
             await events.UpdateAsync(existingEvent);
 
-            return (mappedEvent, "skipped", $"Skipped - No changes - [{existingEvent.Title}]({existingEvent.Id})");
+            return new(mappedEvent, "skipped", $"Skipped - No changes - [{existingEvent.Title}]({existingEvent.Id})");
         }
         else
         {
@@ -320,7 +322,7 @@ public class IngestionService(
 
             await events.AddAsync(mappedEvent);
 
-            return (mappedEvent, "created", $"Created - [{mappedEvent.Title}]({mappedEvent.Id})");
+            return new(mappedEvent, "created", $"Created - [{mappedEvent.Title}]({mappedEvent.Id})");
         }
     }
 

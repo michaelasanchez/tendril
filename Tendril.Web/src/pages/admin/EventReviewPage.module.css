@@ -101,6 +101,20 @@
   background: var(--card);
 }
 
+.reviewChoice {
+  padding: 0.5rem;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.selectedReviewChoice {
+  border-color: #23834f;
+  background: rgba(35, 131, 79, 0.08);
+}
+
 .comparisonHeading {
   display: block;
   margin-bottom: 0.5rem;

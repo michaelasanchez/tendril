@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format, startOfDay } from 'date-fns';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Form, Spinner, Table } from 'react-bootstrap';
 import { useNavigate } from 'react-router';
@@ -9,6 +9,7 @@ export const PotentiallyRemovedEventsTab: React.FC = () => {
   const [events, setEvents] = useState<PotentiallyRemovedEvent[]>([]);
   const [scraperId, setScraperId] = useState('');
   const [minimumAttempts, setMinimumAttempts] = useState(1);
+  const [includePastEvents, setIncludePastEvents] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const navigate = useNavigate();
@@ -42,9 +43,18 @@ export const PotentiallyRemovedEventsTab: React.FC = () => {
   );
 
   const filteredEvents = events.filter(
-    (item) =>
-      (!scraperId || item.scraperId === scraperId) &&
-      item.attemptsSinceSeen >= minimumAttempts,
+    (item) => {
+      const eventDate = item.event.startDateTime ?? item.event.startDate;
+      const isUpcoming =
+        !!eventDate &&
+        startOfDay(new Date(eventDate)) >= startOfDay(new Date());
+
+      return (
+        (includePastEvents || isUpcoming) &&
+        (!scraperId || item.scraperId === scraperId) &&
+        item.attemptsSinceSeen >= minimumAttempts
+      );
+    },
   );
 
   return (
@@ -56,6 +66,13 @@ export const PotentiallyRemovedEventsTab: React.FC = () => {
           not automatically changed or removed.
         </p>
         <div className="d-flex flex-wrap align-items-end gap-3">
+          <Form.Check
+            id="removed-event-include-past"
+            type="switch"
+            label="Include past events"
+            checked={includePastEvents}
+            onChange={(e) => setIncludePastEvents(e.target.checked)}
+          />
           <Form.Group>
             <Form.Label htmlFor="removed-event-scraper">Scraper</Form.Label>
             <Form.Select

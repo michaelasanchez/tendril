@@ -167,7 +167,7 @@ export const OutputTab: React.FC<Props> = ({
       : eventGroupFilter === ungroupedFilterKey
         ? 'No group'
         : (availableEventGroups.find((group) => group.id === eventGroupFilter)
-            ?.name ?? 'Selected group');
+          ?.name ?? 'Selected group');
 
   const eventGroupFilterOptions = [
     {
@@ -469,7 +469,8 @@ export const OutputTab: React.FC<Props> = ({
           />
           <FormDropdown
             id="output-event-group-filter"
-            title={`Event group: ${eventGroupFilterTitle}`}
+            variant="outline-secondary"
+            title={`${eventGroupFilterTitle}`}
             options={eventGroupFilterOptions}
           />
           {selectedEvents.length > 0 && (
@@ -543,12 +544,12 @@ export const OutputTab: React.FC<Props> = ({
               {selectedEvents.some(
                 (event) => event.status !== 'Suppressed',
               ) && (
-                <Button
-                  onClick={() => void applyBulkPatch({ status: 'Suppressed' })}
-                >
-                  Archive selected
-                </Button>
-              )}
+                  <Button
+                    onClick={() => void applyBulkPatch({ status: 'Suppressed' })}
+                  >
+                    Archive selected
+                  </Button>
+                )}
               <Button
                 onClick={() =>
                   void applyBulkPatch({
@@ -617,79 +618,85 @@ export const OutputTab: React.FC<Props> = ({
               tabIndex={-1}
               onChange={() => toggleEventSelection(e.id)}
             />
-            <Card
-              className={
-                selectedIds.has(e.id) ? styles.SelectedEvent : undefined
-              }
-              style={{
-                display: 'flex',
-                flexDirection: 'row',
-                flexGrow: 1,
-                opacity: e.status === 'Suppressed' ? 0.4 : 1,
-                border: e.requiresReview
-                  ? '2px solid #7a3333'
-                  : e.status === 'Pending'
-                    ? '2px dashed orange'
-                    : undefined,
-                boxShadow: e.requiresReview ? '0 0 10px #c96f6f88' : undefined,
-              }}
-            >
-              {
-                <Card.Img
-                  src={e.imageUrl ? e.imageUrl : NoImage}
-                  style={{
-                    maxWidth: '120px',
-                    borderTopRightRadius: 0,
-                    borderBottomRightRadius: 0,
-                  }}
-                />
-              }
-              <Card.Body
+            <div style={{ 'flexGrow': 1}}>
+              <Card
+                className={
+                  selectedIds.has(e.id) ? styles.SelectedEvent : undefined
+                }
                 style={{
                   display: 'flex',
-                  gap: '1em',
-                  justifyContent: 'space-between',
+                  flexDirection: 'row',
+                  flexGrow: 1,
+                  opacity: e.status === 'Suppressed' ? 0.4 : 1,
+                  border: e.requiresReview
+                    ? '2px solid #7a3333'
+                    : e.status === 'Pending'
+                      ? '2px dashed orange'
+                      : undefined,
+                  boxShadow: e.requiresReview ? '0 0 10px #c96f6f88' : undefined,
                 }}
               >
-                <div>
-                  <h3>{e.title}</h3>
-                  <p
-                    className={cn(styles.Clamp, !e.description && styles.Muted)}
-                  >
-                    {e.description ?? 'No description available'}
-                  </p>
-                  <label>
-                    <h4>
-                      {format(
-                        new Date(
-                          (e.showStartTime ? e.startDateTime : e.startDate)!,
-                        ),
-                        'MMM dd yyy',
-                      )}
-                    </h4>
-                    {e.showStartTime &&
-                      format(new Date(e.startDateTime!), 'hh:mm aa')}
-                  </label>
+                {
+                  <Card.Img
+                    src={e.imageUrl ? e.imageUrl : NoImage}
+                    style={{
+                      maxWidth: '120px',
+                      borderTopRightRadius: 0,
+                      borderBottomRightRadius: 0,
+                    }}
+                  />
+                }
+                <Card.Body
+                  style={{
+                    display: 'flex',
+                    gap: '1em',
+                    justifyContent: 'space-between',
+                  }}
+                >
                   <div>
-                    {e.detailsUrl && (
-                      <SquareButton href={e.detailsUrl} target="_blank">
-                        Details
-                      </SquareButton>
-                    )}
-                    {e.ticketUrl && (
-                      <SquareButton href={e.ticketUrl} target="_blank">
-                        Tickets
-                      </SquareButton>
-                    )}
+                    <h3>{e.title}</h3>
+                    <p
+                      className={cn(styles.Clamp, !e.description && styles.Muted)}
+                    >
+                      {e.description ?? 'No description available'}
+                    </p>
+                    <label>
+                      <h4>
+                        {format(
+                          new Date(
+                            (e.showStartTime ? e.startDateTime : e.startDate)!,
+                          ),
+                          'MMM dd yyy',
+                        )}
+                      </h4>
+                      {e.showStartTime &&
+                        format(new Date(e.startDateTime!), 'hh:mm aa')}
+                    </label>
+                    <div>
+                      {e.detailsUrl && (
+                        <SquareButton href={e.detailsUrl} target="_blank">
+                          Details
+                        </SquareButton>
+                      )}
+                      {e.ticketUrl && (
+                        <SquareButton href={e.ticketUrl} target="_blank">
+                          Tickets
+                        </SquareButton>
+                      )}
+                    </div>
                   </div>
-                </div>
-                <div>
-                  <SquareButton>
-                    <Icon name="copy" />
-                  </SquareButton>
-                </div>
-              </Card.Body>
-            </Card>
+                  <div>
+                    <SquareButton>
+                      <Icon name="copy" />
+                    </SquareButton>
+                  </div>
+                </Card.Body>
+              </Card>
+              {e.scrapedAtUtc
+                ?
+                <small><span className="text-muted">Scraped:</span> {`${format(new Date(e.scrapedAtUtc), 'MM-dd-yy hh:mm aa')}`}</small>
+                : ''}
+            </div>
             <div style={{ minWidth: '120px', width: '120px' }}>
               <FormSelect
                 label="Category"
@@ -760,7 +767,7 @@ export const OutputTab: React.FC<Props> = ({
           </div>
           // <EventCard key={e.id} event={e} />
         ))}
-      </div>
+      </div >
       <Modal
         show={showCreateGroup}
         centered

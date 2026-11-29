@@ -4,6 +4,7 @@ import type { JSX } from 'react';
 import { Dropdown, Form } from 'react-bootstrap';
 import styles from '../../styles/Form.module.css';
 import type { Option } from './types';
+import type { ButtonVariant } from 'react-bootstrap/esm/types';
 
 interface DropdownOption extends Option {
   action: () => void;
@@ -15,6 +16,7 @@ interface FormDropdownProps {
   title?: string | JSX.Element;
   pill?: boolean;
   hideCaret?: boolean;
+  variant?: ButtonVariant;
 }
 
 export const FormDropdown: React.FC<FormDropdownProps> = ({
@@ -23,6 +25,7 @@ export const FormDropdown: React.FC<FormDropdownProps> = ({
   title,
   pill,
   hideCaret,
+  variant,
 }) => {
   return (
     <Form.Group
@@ -33,7 +36,7 @@ export const FormDropdown: React.FC<FormDropdownProps> = ({
       )}
     >
       <Dropdown>
-        <Dropdown.Toggle variant="success" id={id}>
+        <Dropdown.Toggle variant={variant || "outline-secondary"} id={id}>
           {title}
         </Dropdown.Toggle>
 

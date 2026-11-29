@@ -81,10 +81,11 @@ public class EventsController(IEventRepository events, IEventRevisionRepository 
     }
 
     [HttpGet("pending")]
-    public async Task<ActionResult<IEnumerable<PendingEventReviewDto>>> GetPendingReview(CancellationToken cancellationToken)
+    public async Task<ActionResult<IEnumerable<PendingEventReviewDto>>> GetPendingReview(
+        [FromQuery] EventStatus status = EventStatus.Pending,
+        CancellationToken cancellationToken = default)
     {
-        // Fetch the raw pending events
-        var pendingEvents = await events.GetByStatus(EventStatus.Pending, cancellationToken);
+        var pendingEvents = await events.GetByStatus(status, cancellationToken);
 
         var reviewList = new List<PendingEventReviewDto>();
 
@@ -95,18 +96,18 @@ public class EventsController(IEventRepository events, IEventRevisionRepository 
             var startDateWindow = eventDate.AddDays(-1);
             var endDateWindow = eventDate.AddDays(1);
 
-            if (pending.Title.Contains("Sqwerv"))
-            {
-                ;
-
-            }
-
-            // Fetch matching published events within that timeframe
             var matches = await events.GetPotentialMatches(
                 startDateWindow,
                 endDateWindow,
                 pending,
                 cancellationToken);
+
+            if (status == EventStatus.Published)
+            {
+                matches = matches
+                    .Where(match => match.Id.CompareTo(pending.Id) > 0)
+                    .ToList();
+            }
 
             reviewList.Add(new PendingEventReviewDto
             {
@@ -196,7 +197,7 @@ public class EventsController(IEventRepository events, IEventRevisionRepository 
             }, cancellationToken);
         }
 
-        return Ok();
+        return NoContent();
     }
 
     [HttpPatch("{eventId:guid}")]

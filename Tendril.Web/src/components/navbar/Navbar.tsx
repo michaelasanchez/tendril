@@ -31,15 +31,19 @@ export const Navbar: React.FC<Props> = ({
           </div>
         </div>
         <div className={styles.Group}>
-          <div className={cn(cardStyles.BgCard, styles.Location)}>
-            Grand Rapids, MI
-          </div>
-          <div className="d-none d-sm-block">
-            <SquareButton onClick={onThemeToggle}>
-              <Icon name={theme} />
-            </SquareButton>
-          </div>
-          {authorized && <BootstrapNavbar.Toggle className={styles.Toggle} />}
+          {!authorized ?
+            <>
+              <div className={cn(cardStyles.BgCard, styles.Location)}>
+                Grand Rapids, MI
+              </div>
+              <div className="d-none d-sm-block">
+                <SquareButton onClick={onThemeToggle}>
+                  <Icon name={theme} />
+                </SquareButton>
+              </div>
+            </>
+            :
+            <BootstrapNavbar.Toggle className={styles.Toggle} />}
         </div>
 
         {authorized && (
