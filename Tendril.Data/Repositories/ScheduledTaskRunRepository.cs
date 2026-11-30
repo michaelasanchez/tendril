@@ -67,6 +67,8 @@ public class ScheduledTaskRunRepository(TendrilDbContext db) : IScheduledTaskRun
     {
         return await db.ScheduledTaskRuns
             .Include(r => r.AttemptHistories)
+                .ThenInclude(a => a.ScraperDefinition)
+            .Include(r => r.ScheduledTask)
             .FirstOrDefaultAsync(r => r.Id == id, ct);
     }
 
@@ -77,6 +79,22 @@ public class ScheduledTaskRunRepository(TendrilDbContext db) : IScheduledTaskRun
             .Include(run => run.AttemptHistories)
                 .ThenInclude(attempt => attempt.ScraperDefinition)
             .OrderByDescending(run => run.StartTimeUtc)
+            .ThenByDescending(run => run.Id)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    public Task<List<ScheduledTaskRun>> GetRecentPageAsync(
+        int limit,
+        int offset,
+        CancellationToken ct = default) =>
+        db.ScheduledTaskRuns
+            .AsNoTracking()
+            .Include(run => run.ScheduledTask)
+            .Include(run => run.AttemptHistories)
+                .ThenInclude(attempt => attempt.ScraperDefinition)
+            .OrderByDescending(run => run.StartTimeUtc)
+            .ThenByDescending(run => run.Id)
+            .Skip(offset)
             .Take(limit)
             .ToListAsync(ct);
 

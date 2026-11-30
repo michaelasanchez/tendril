@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   CalendarClock,
   CircleCheck,
+  CircleAlert,
   CircleX,
   Clock3,
   RefreshCw,
@@ -104,9 +105,15 @@ export const WorkerPage: React.FC = () => {
     (attempt) => attempt.errorMessage !== 'Running...',
   );
   const successfulAttempts = completedAttempts.filter(
-    (attempt) => attempt.status === 'Succeeded',
+    (attempt) =>
+      attempt.status === 'Succeeded' || attempt.status === 'Warning',
   ).length;
-  const failedAttempts = completedAttempts.length - successfulAttempts;
+  const failedAttempts = completedAttempts.filter(
+    (attempt) => attempt.status === 'Failed',
+  ).length;
+  const warningAttempts = completedAttempts.filter(
+    (attempt) => attempt.status === 'Warning',
+  ).length;
   const successRate = completedAttempts.length
     ? Math.round((successfulAttempts / completedAttempts.length) * 100)
     : null;
@@ -246,6 +253,11 @@ export const WorkerPage: React.FC = () => {
           value={failedAttempts}
           icon={<CircleX size={17} />}
         />
+        <Metric
+          label="Warning attempts in sample"
+          value={warningAttempts}
+          icon={<CircleAlert size={17} />}
+        />
       </section>
 
       <div className={styles.ContentGrid}>
@@ -319,6 +331,9 @@ export const WorkerPage: React.FC = () => {
                     <td>
                       {run.successfulAttemptCount} ok · {run.failedAttemptCount}{' '}
                       failed
+                      {run.warningAttemptCount
+                        ? ` · ${run.warningAttemptCount} warnings`
+                        : ''}
                       {run.retryCount ? ` · ${run.retryCount} retries` : ''}
                     </td>
                   </tr>

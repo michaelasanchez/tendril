@@ -288,8 +288,25 @@ export const ScrapersPage: React.FC<ScrapersPageProps> = ({ }) => {
                   </td>
                   <td>
                     <div>{s.isEventFeed ? s.state : '-'}</div>
-                    {s.stateMessage && (
-                      <small className="text-muted">({s.stateMessage})</small>
+                    {(s.state === 'Unhealthy'
+                      ? s.lastErrorMessage || s.stateMessage
+                      : s.stateMessage) && (
+                      <small
+                        className={
+                          s.state === 'Unhealthy' && s.lastErrorMessage
+                            ? 'text-danger'
+                            : 'text-muted'
+                        }
+                        title={
+                          s.state === 'Unhealthy'
+                            ? s.lastErrorMessage ?? s.stateMessage
+                            : s.stateMessage
+                        }
+                      >
+                        {s.state === 'Unhealthy' && s.lastErrorMessage
+                          ? `Last error: ${s.lastErrorMessage}`
+                          : s.stateMessage}
+                      </small>
                     )}
                   </td>
                   <td>

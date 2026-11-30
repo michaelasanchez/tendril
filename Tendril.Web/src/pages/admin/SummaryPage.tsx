@@ -1,5 +1,6 @@
 import cn from 'classnames';
 import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, Spinner } from 'react-bootstrap';
 import { ScrapersApi } from '../../api/scrapers';
 import type { ScraperSummary } from '../../types/api';
 import styles from './SummaryPage.module.css';
@@ -29,22 +30,12 @@ const summaryKeys: SummaryKey[] = [
 
 export const SummaryPage: React.FC<Props> = () => {
   const [summaries, setSummaries] = useState<ScraperSummary[]>([]);
-
-  const load = async () => {
-    const abortController = new AbortController();
-
-    try {
-      await Promise.all([loadSummaries(abortController.signal)]);
-    } catch (err) {
-      console.error('Failed to load classification rules data', err);
-    }
-  };
-
-  useEffect(() => {
-    void load();
-  }, []);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   const loadSummaries = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    setError(false);
     try {
       const summaries = await ScrapersApi.getFeedSummaries(signal);
 
@@ -54,12 +45,40 @@ export const SummaryPage: React.FC<Props> = () => {
         ),
       );
     } catch (err) {
-      console.error('Failed to fetch classification rules', err);
+      if (!signal?.aborted) {
+        console.error('Failed to fetch mapping summaries', err);
+        setError(true);
+      }
+    } finally {
+      if (!signal?.aborted) setLoading(false);
     }
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadSummaries(controller.signal);
+    return () => controller.abort();
+  }, [loadSummaries]);
+
   return (
-    <div className={styles.Grid}>
+    <section>
+      <header className="py-3">
+        <h1 className="h3 mb-1">Mapping coverage</h1>
+        <p className="text-muted mb-0">Configured event fields across feed scrapers.</p>
+      </header>
+      {error && <Alert variant="danger">Could not load mapping coverage.</Alert>}
+      {loading && <div className="py-4 text-center"><Spinner animation="border" /></div>}
+      {!loading && !error && summaries.length === 0 && (
+        <p className="text-muted py-3" role="status">
+          No feed scrapers found.
+        </p>
+      )}
+      {!loading && !error && summaries.length > 0 && <div
+        className={styles.Grid}
+        style={{
+          gridTemplateColumns: `minmax(180px, max-content) repeat(${summaries.length}, minmax(140px, 1fr))`,
+        }}
+      >
       <div className={cn(styles.Cell, styles.Header, styles.Sticky)}>
         Field / Summary
       </div>
@@ -82,7 +101,8 @@ export const SummaryPage: React.FC<Props> = () => {
           ))}
         </React.Fragment>
       ))}
-    </div>
+      </div>}
+    </section>
   );
 };
 

@@ -1,7 +1,7 @@
 import { ArrowUpRight, ChevronDown, ChevronRight, Clock3, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Spinner, Table } from 'react-bootstrap';
-import { Link } from 'react-router';
+import { Link, useParams } from 'react-router';
 
 import { ScheduledTaskRunsApi } from '../../api/scheduledTaskRuns';
 import styles from './TaskRunsPage.module.css';
@@ -18,6 +18,10 @@ export const TaskRunsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [nextOffset, setNextOffset] = useState(RUN_LIMIT);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const { runId } = useParams();
 
   useEffect(() => {
     const timerId = window.setInterval(() => setNow(Date.now()), 1000);
@@ -34,10 +38,19 @@ export const TaskRunsPage: React.FC = () => {
       setRefreshing(true);
 
       try {
-        const result = await ScheduledTaskRunsApi.getRecent(RUN_LIMIT);
+        const result = runId
+          ? [await ScheduledTaskRunsApi.getById(runId)]
+          : await ScheduledTaskRunsApi.getRecent(RUN_LIMIT);
         if (!active) return;
 
-        setRuns(result);
+        setRuns((current) =>
+          runId ? result : mergeRunPages(result, current),
+        );
+        if (runId) setExpandedRunIds(new Set([runId]));
+        if (!runId) {
+          setHasMore(result.length === RUN_LIMIT);
+          setNextOffset((current) => Math.max(current, RUN_LIMIT));
+        }
         setExpandedRunIds((current) => {
           const next = new Set(current);
           result
@@ -73,7 +86,29 @@ export const TaskRunsPage: React.FC = () => {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, [refreshToken]);
+  }, [refreshToken, runId]);
+
+  const loadOlderRuns = async () => {
+    if (loadingOlder || !hasMore || runId) return;
+    setLoadingOlder(true);
+    try {
+      const result = await ScheduledTaskRunsApi.getRecent(
+        RUN_LIMIT,
+        nextOffset,
+      );
+      setRuns((current) => mergeRunPages(current, result));
+      setNextOffset((current) => current + result.length);
+      setHasMore(result.length === RUN_LIMIT);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Could not load older scheduled task runs.',
+      );
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   const activeRuns = runs.filter(
     (run) => run.status === 'Running' || run.status === 'Retrying',
@@ -81,6 +116,10 @@ export const TaskRunsPage: React.FC = () => {
   const failedRuns = runs.filter((run) => run.status === 'Failed').length;
   const completedRuns = runs.filter((run) => run.status === 'Completed').length;
   const attemptTotal = runs.reduce((total, run) => total + run.attemptCount, 0);
+  const warningAttemptTotal = runs.reduce(
+    (total, run) => total + run.warningAttemptCount,
+    0,
+  );
 
   const toggleRun = (runId: string) => {
     setExpandedRunIds((current) => {
@@ -96,10 +135,11 @@ export const TaskRunsPage: React.FC = () => {
       <header className={styles.PageHeader}>
         <div>
           <p className={styles.Eyebrow}>AUTOMATION HISTORY</p>
-          <h1>Scheduled task runs</h1>
+          <h1>{runId ? 'Scheduled task run' : 'Scheduled task runs'}</h1>
           <p className={styles.Subtitle}>
-            Each run groups the scraper attempts performed for one scheduled
-            task.
+            {runId
+              ? 'Details and scraper attempts for this scheduled run.'
+              : 'Each run groups the scraper attempts performed for one scheduled task.'}
           </p>
         </div>
         <div className={styles.HeaderActions}>
@@ -130,13 +170,14 @@ export const TaskRunsPage: React.FC = () => {
         <SummaryValue label="In progress / retrying" value={activeRuns} />
         <SummaryValue label="Completed" value={completedRuns} />
         <SummaryValue label="Failed" value={failedRuns} />
+        <SummaryValue label="Warning attempts" value={warningAttemptTotal} />
         <SummaryValue label="Scraper attempts" value={attemptTotal} />
       </section>
 
       <section className={styles.RunSection}>
         <div className={styles.SectionHeading}>
-          <h2>Latest runs</h2>
-          <span>Most recent {RUN_LIMIT}</span>
+          <h2>{runId ? 'Run details' : 'Latest runs'}</h2>
+          {!runId && <span>Showing {runs.length} loaded runs</span>}
         </div>
         <div className={styles.TableWrap}>
           <Table responsive className={styles.RunTable}>
@@ -184,10 +225,23 @@ export const TaskRunsPage: React.FC = () => {
             </tbody>
           </Table>
         </div>
-        <p className={styles.Footnote}>
-          Showing up to {RUN_LIMIT} recent runs. Manual attempts are listed
-          separately in <Link to="/admin/summary">Attempt History</Link>.
-        </p>
+        {!runId && hasMore && (
+          <div className="text-center py-3">
+            <Button
+              variant="outline-secondary"
+              disabled={loadingOlder}
+              onClick={() => void loadOlderRuns()}
+            >
+              {loadingOlder ? 'Loading older runs...' : 'Load older runs'}
+            </Button>
+          </div>
+        )}
+        {!runId && (
+          <p className={styles.Footnote}>
+            Manual attempts are listed separately in{' '}
+            <Link to="/admin/summary">Attempt History</Link>.
+          </p>
+        )}
       </section>
     </main>
   );
@@ -230,6 +284,11 @@ function RunRows({
             <span className={styles.FailureCount}>
               {run.failedAttemptCount} failed
             </span>
+            {run.warningAttemptCount > 0 && (
+              <span className={styles.WarningCount}>
+                {run.warningAttemptCount} warnings
+              </span>
+            )}
             {run.inProgressAttemptCount > 0 && (
               <span className={styles.ActiveCount}>
                 {run.inProgressAttemptCount} running
@@ -415,3 +474,15 @@ function formatDuration(
 }
 
 export default TaskRunsPage;
+
+function mergeRunPages(
+  first: ScheduledTaskRun[],
+  second: ScheduledTaskRun[],
+) {
+  const byId = new Map<string, ScheduledTaskRun>();
+  [...first, ...second].forEach((run) => byId.set(run.id, run));
+  return [...byId.values()].sort(
+    (a, b) =>
+      new Date(b.startTimeUtc).getTime() - new Date(a.startTimeUtc).getTime(),
+  );
+}

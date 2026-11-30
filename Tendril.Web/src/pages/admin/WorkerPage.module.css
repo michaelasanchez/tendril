@@ -192,7 +192,7 @@
 
 .Metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   margin: 0 0 1.5rem;
   border-bottom: 1px solid var(--border);
 }
@@ -376,6 +376,18 @@
 }
 
 @media (max-width: 900px) {
+  .Metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .Metric:nth-child(3n) {
+    border-right: 0;
+  }
+
+  .Metric:nth-child(n + 4) {
+    border-top: 1px solid var(--border);
+  }
+
   .WorkerBand {
     grid-template-columns: 1fr;
   }
@@ -410,12 +422,15 @@
     border-right: 0;
   }
 
-  .Metric:nth-child(3),
-  .Metric:nth-child(4) {
+  .Metric:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .Metric:nth-child(n + 3) {
     border-top: 1px solid var(--border);
   }
 
-  .Metric:nth-child(3) {
+  .Metric:nth-child(2n + 1) {
     padding-left: 0;
   }
 

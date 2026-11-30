@@ -54,7 +54,7 @@
 
 .Summary {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   margin: 0 0 1.5rem;
   border-block: 1px solid var(--border);
 }
@@ -220,6 +220,7 @@
 
 .SuccessCount,
 .FailureCount,
+.WarningCount,
 .ActiveCount {
   font-size: var(--text-sm);
 }
@@ -230,6 +231,10 @@
 
 .FailureCount {
   color: #b13d34;
+}
+
+.WarningCount {
+  color: #9a6715;
 }
 
 .ActiveCount {

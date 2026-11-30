@@ -59,6 +59,32 @@ export const AttemptDetailPage: React.FC = () => {
     return () => controller.abort();
   }, [scraperId, runId]);
 
+  useEffect(() => {
+    if (attempt?.status !== 'Running' || !runId) return;
+
+    let active = true;
+    const refreshAttempt = async () => {
+      try {
+        const updated = await ScrapersApi.getAttemptById(runId);
+        if (active) setAttempt(updated);
+      } catch (requestError) {
+        if (active) {
+          setError(
+            requestError instanceof Error
+              ? requestError.message
+              : 'Could not refresh this attempt.',
+          );
+        }
+      }
+    };
+
+    const intervalId = window.setInterval(() => void refreshAttempt(), 15_000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [attempt?.status, runId]);
+
   const isRunning = attempt?.status === 'Running';
   const originLabel = attempt?.scheduledTaskRunId ? 'Scheduled task run' : 'Manual run';
 
@@ -75,7 +101,12 @@ export const AttemptDetailPage: React.FC = () => {
           </div>
         </div>
         {attempt?.scheduledTaskRunId && (
-          <span className="text-muted small">Task run {attempt.scheduledTaskRunId}</span>
+          <Link
+            to={`/admin/task-runs/${attempt.scheduledTaskRunId}`}
+            className="small"
+          >
+            Open scheduled task run
+          </Link>
         )}
       </header>
 

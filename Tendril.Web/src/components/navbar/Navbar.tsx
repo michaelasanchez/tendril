@@ -59,7 +59,8 @@ export const Navbar: React.FC<Props> = ({
               <Nav.Link href="/admin/worker">Worker</Nav.Link>
               <Nav.Link href="/admin/automate">Task Schedules</Nav.Link>
               <Nav.Link href="/admin/task-runs">Task Runs</Nav.Link>
-              <Nav.Link href="/admin/summary">Scraper Runs</Nav.Link>
+              <Nav.Link href="/admin/summary">Attempt History</Nav.Link>
+              <Nav.Link href="/admin/mapping-summary">Mapping Coverage</Nav.Link>
               <Nav.Link href="/admin/review">Event Review</Nav.Link>
               <hr />
               <Nav.Link onClick={onLogout}>Logout</Nav.Link>

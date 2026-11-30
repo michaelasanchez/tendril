@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Tendril.Api.Dtos;
+using Tendril.Core.Domain;
 using Tendril.Core.Domain.Entities;
 using Tendril.Core.Interfaces.Repositories;
 
@@ -158,6 +159,13 @@ public class ScrapersController(
 
         await scrapers.DeleteAsync(scraper, cancellationToken);
         return NoContent();
+    }
+
+    [HttpGet("summaries")]
+    public async Task<ActionResult<IEnumerable<ScraperSummary>>> GetFeedSummaries(
+        CancellationToken cancellationToken)
+    {
+        return Ok(await scrapers.GetFeedSummaries(cancellationToken));
     }
 
     [HttpGet("{id:guid}/summaries")]

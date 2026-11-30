@@ -42,7 +42,7 @@ export const CategoriesPage: React.FC = () => {
   };
 
   const save = async () => {
-    if (!editing.name || editing.description) return;
+    if (!editing.name?.trim()) return;
     if (isNew) {
       await CategoriesApi.create({
         name: editing.name,
@@ -98,7 +98,7 @@ export const CategoriesPage: React.FC = () => {
           ))}
           {categories.length === 0 && (
             <tr>
-              <td colSpan={4}>No categories yet.</td>
+              <td colSpan={3}>No categories yet.</td>
             </tr>
           )}
         </tbody>
@@ -126,7 +126,7 @@ export const CategoriesPage: React.FC = () => {
                 <Button variant="primary" onClick={save}>
                   Save
                 </Button>
-                C<Button onClick={cancel}>Cancel</Button>
+                <Button onClick={cancel}>Cancel</Button>
               </div>
             </Form>
           </Card.Body>

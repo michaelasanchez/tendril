@@ -216,7 +216,7 @@ export interface ScraperAttemptHistory {
   updated: number;
   skipped: number;
   errored: number;
-  errorMessage: string;
+  errorMessage: string | null;
   logEntries: AttemptLogEntry[];
 }
 
@@ -244,6 +244,7 @@ export interface ScheduledTaskRun {
   retryCount: number;
   attemptCount: number;
   successfulAttemptCount: number;
+  warningAttemptCount: number;
   failedAttemptCount: number;
   inProgressAttemptCount: number;
   attempts: ScheduledTaskRunAttempt[];
@@ -267,8 +268,8 @@ export interface ScheduledTaskRunAttempt {
 
 export interface ScrapedEventRaw {
   id: Guid;
-  scraperDefinitionId: Guid | null;
-  scraperAttemptHistoryId: Guid | null;
+  scraperDefinitionId?: Guid | null;
+  scraperAttemptHistoryId?: Guid | null;
   eventId: Guid | null;
   scrapedAtUtc: string;
   rawDataJson: string | null;

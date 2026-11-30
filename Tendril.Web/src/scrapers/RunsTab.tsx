@@ -44,6 +44,13 @@ export const RunsTab: React.FC<Props> = ({
     return () => window.clearInterval(timerId);
   }, []);
 
+  useEffect(() => {
+    if (!attempts.some((attempt) => attempt.status === 'Running')) return;
+
+    const timerId = window.setInterval(() => onComplete?.(), 15_000);
+    return () => window.clearInterval(timerId);
+  }, [attempts, onComplete]);
+
   const run = async (kind: 'actions' | 'mapping' | 'test' | 'now') => {
     setRunStart(new Date());
     setLoading(true);

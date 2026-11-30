@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -12,6 +12,7 @@ import {
   Table,
   Tabs,
 } from 'react-bootstrap';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import cn from 'classnames';
 import { Link } from 'react-router';
@@ -54,6 +55,9 @@ export const AttemptHistoryPage: React.FC = () => {
     attempts: true,
   });
   const [detailLoading, setDetailLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const detailRequestRef = useRef<AbortController | null>(null);
   const [clockNow, setClockNow] = useState(Date.now());
 
   useEffect(() => {
@@ -64,6 +68,15 @@ export const AttemptHistoryPage: React.FC = () => {
   useEffect(() => {
     const abortController = new AbortController();
 
+    setSelectedAttempt(null);
+    setSelectedRow(null);
+    setRawEvents([]);
+    setCreations([]);
+    setRevisions([]);
+    setHistoryError(null);
+    setDetailError(null);
+    setDetailLoading(false);
+    detailRequestRef.current?.abort();
     loadScrapers(abortController.signal);
     loadInitialAttempts(abortController.signal);
     return () => abortController.abort();
@@ -77,6 +90,7 @@ export const AttemptHistoryPage: React.FC = () => {
       setScrapers(data);
     } catch (error) {
       console.error('Failed to fetch scrapers', error);
+      if (!signal?.aborted) setHistoryError('Could not load scraper filters.');
     } finally {
       setLoading((prev) => ({ ...prev, scrapers: false }));
     }
@@ -96,12 +110,25 @@ export const AttemptHistoryPage: React.FC = () => {
         setAttempts(response.items);
         setNextCursor(response.nextCursor);
 
-        // Automatically select the most recent attempt
         if (response.items.length > 0) {
           handleSelectAttempt(response.items[0]);
+        } else {
+          setSelectedAttempt(null);
+          setRawEvents([]);
+          setCreations([]);
+          setRevisions([]);
+        }
+      } catch (error) {
+        if (!signal?.aborted) {
+          console.error('Failed to load attempt history', error);
+          setHistoryError('Could not load attempt history. Try refreshing the page.');
+          setAttempts([]);
+          setNextCursor(null);
         }
       } finally {
-        setLoading((prev) => ({ ...prev, attempts: false }));
+        if (!signal?.aborted) {
+          setLoading((prev) => ({ ...prev, attempts: false }));
+        }
       }
     },
     [scraperId],
@@ -121,6 +148,9 @@ export const AttemptHistoryPage: React.FC = () => {
         );
         setAttempts((prev) => [...prev, ...response.items]);
         setNextCursor(response.nextCursor);
+      } catch (error) {
+        console.error('Failed to load older attempts', error);
+        setHistoryError('Could not load older attempts. Try again.');
       } finally {
         setLoading((prev) => ({ ...prev, attempts: false }));
       }
@@ -129,15 +159,23 @@ export const AttemptHistoryPage: React.FC = () => {
   );
 
   const handleSelectAttempt = async (attempt: ScraperAttemptHistory) => {
+    detailRequestRef.current?.abort();
+    const controller = new AbortController();
+    detailRequestRef.current = controller;
     setSelectedAttempt(attempt);
+    setSelectedRow(null);
+    setRawEvents([]);
+    setCreations([]);
+    setRevisions([]);
+    setDetailError(null);
     setDetailLoading(true);
 
     try {
-      // Fetch both Raw data and Revisions in parallel
       const [rawEventsResult, revisionsResult] = await Promise.all([
-        ScrapersApi.getRawEventsByAttempt(attempt.id, 50),
-        ScrapersApi.getRevisionsByAttempt(attempt.id),
+        ScrapersApi.getRawEventsByAttempt(attempt.id, 50, undefined, controller.signal),
+        ScrapersApi.getRevisionsByAttempt(attempt.id, controller.signal),
       ]);
+      if (controller.signal.aborted) return;
 
       const updateRawEventIds = revisionsResult.map((r) => r.rawEventId);
 
@@ -148,14 +186,59 @@ export const AttemptHistoryPage: React.FC = () => {
         ),
       );
       setRevisions(revisionsResult);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        console.error('Failed to load attempt details', error);
+        setDetailError('Could not load this attempt’s captures and changes.');
+      }
     } finally {
-      setDetailLoading(false);
+      if (!controller.signal.aborted) setDetailLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!attempts.some((attempt) => attempt.status === 'Running')) return;
+
+    let active = true;
+    const refreshActiveAttempts = async () => {
+      try {
+        const response = await ScrapersApi.getPagedAttemptHistories(
+          scraperId ?? undefined,
+          15,
+        );
+        if (!active) return;
+        setAttempts((current) =>
+          current.map(
+            (attempt) =>
+              response.items.find((updated) => updated.id === attempt.id) ??
+              attempt,
+          ),
+        );
+        setSelectedAttempt((current) =>
+          current
+            ? response.items.find((updated) => updated.id === current.id) ??
+              current
+            : current,
+        );
+      } catch (error) {
+        if (active) console.error('Failed to refresh active attempts', error);
+      }
+    };
+
+    const intervalId = window.setInterval(
+      () => void refreshActiveAttempts(),
+      15_000,
+    );
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [attempts, scraperId]);
 
   return (
     <div className="p-4">
       <h2 className="mb-4">Scraper Attempt History</h2>
+      {historyError && <Alert variant="danger">{historyError}</Alert>}
 
       <Row>
         {/* LEFT COLUMN: HISTORY LIST */}
@@ -224,6 +307,11 @@ export const AttemptHistoryPage: React.FC = () => {
                   <AttemptStatusBadge status={a.status} />
                 </ListGroup.Item>
               ))}
+              {!attempts.length && !loading.attempts && !historyError && (
+                <div className="p-3 text-center text-muted">
+                  No attempts found for this filter.
+                </div>
+              )}
               {loading.attempts && (
                 <div className="p-5 text-center">
                   <Spinner animation="border" />
@@ -248,8 +336,19 @@ export const AttemptHistoryPage: React.FC = () => {
 
         {/* RIGHT COLUMN: ATTEMPT DETAILS */}
         <Col md={8}>
+          {detailError && <Alert variant="danger">{detailError}</Alert>}
+          {detailLoading && <div className="mb-3"><Spinner size="sm" /> Loading attempt details...</div>}
           {selectedAttempt ? (
             <>
+              {selectedAttempt.scheduledTaskRunId && (
+                <p className="mb-3">
+                  <Link
+                    to={`/admin/task-runs/${selectedAttempt.scheduledTaskRunId}`}
+                  >
+                    Open scheduled task run
+                  </Link>
+                </p>
+              )}
               {/* FUNNEL STATS */}
               <Row className="mb-4">
                 {[

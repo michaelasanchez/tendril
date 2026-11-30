@@ -15,6 +15,7 @@ public interface IScheduledTaskRunRepository
     Task<ScheduledTaskRun?> GetIncompleteRunAsync(Guid scheduledTaskId, CancellationToken ct = default);
     Task<ScheduledTaskRun?> GetByIdWithAttemptsAsync(Guid id, CancellationToken ct = default);
     Task<List<ScheduledTaskRun>> GetRecentAsync(int limit, CancellationToken ct = default);
+    Task<List<ScheduledTaskRun>> GetRecentPageAsync(int limit, int offset, CancellationToken ct = default);
 
     /// <summary>
     /// Scrapers with at least one successful attempt in the run. Always reads fresh from the

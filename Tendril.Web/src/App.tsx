@@ -17,6 +17,7 @@ const CategoriesPage = lazy(() => import('./pages/admin/CategoriesPage'));
 const ReviewPage = lazy(() => import('./pages/admin/EventReviewPage'));
 const ScraperEditorPage = lazy(() => import('./pages/admin/ScraperEditorPage'));
 const ScrapersPage = lazy(() => import('./pages/admin/ScrapersPage'));
+const SummaryPage = lazy(() => import('./pages/admin/SummaryPage'));
 const TagsPage = lazy(() => import('./pages/admin/TagsPage'));
 const TaskRunHistoryPage = lazy(() => import('./pages/admin/TaskRunsPage'));
 const VenuesPage = lazy(() => import('./pages/admin/VenuesPage'));
@@ -135,7 +136,9 @@ export default function App() {
               <Route path="tags" element={<TagsPage />} />
               <Route path="venues" element={<VenuesPage />} />
               <Route path="worker" element={<WorkerPage />} />
+              <Route path="task-runs/:runId" element={<TaskRunHistoryPage />} />
               <Route path="task-runs" element={<TaskRunHistoryPage />} />
+              <Route path="mapping-summary" element={<SummaryPage />} />
               <Route path="automate" element={<AutomatePage />} />
               <Route path="review" element={<ReviewPage />} />
               <Route path="summary" element={
