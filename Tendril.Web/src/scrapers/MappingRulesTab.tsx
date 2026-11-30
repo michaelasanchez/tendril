@@ -344,25 +344,6 @@ export const MappingRulesTab: React.FC<Props> = ({ scraperId, actions }) => {
                     }
                   />
                 </div>
-                <FormInput
-                  label="Order"
-                  type="number"
-                  value={editing.order?.toString() ?? '0'}
-                  onChange={(order) =>
-                    setEditing({ ...editing, order: parseInt(order) })
-                  }
-                />
-                <FormSelect
-                  label="Tranform"
-                  value={editing.transformType ?? 'None'}
-                  onChange={(transformType) =>
-                    setEditing({
-                      ...editing,
-                      transformType: transformType as TransformType,
-                    })
-                  }
-                  options={transformTypeOptions}
-                />
                 {editing.transformType === 'Combine' && (
                   <div className={formStyles.formGroup}>
                     <FormInputSelect
@@ -376,6 +357,17 @@ export const MappingRulesTab: React.FC<Props> = ({ scraperId, actions }) => {
                     />
                   </div>
                 )}
+                <FormSelect
+                  label="Tranform"
+                  value={editing.transformType ?? 'None'}
+                  onChange={(transformType) =>
+                    setEditing({
+                      ...editing,
+                      transformType: transformType as TransformType,
+                    })
+                  }
+                  options={transformTypeOptions}
+                />
                 {editing.transformType === 'Constant' && (
                   <FormInput
                     label="Constant Value"
@@ -447,6 +439,14 @@ export const MappingRulesTab: React.FC<Props> = ({ scraperId, actions }) => {
                   checked={editing.preserveExisting ?? false}
                   onChange={(preserveExisting) =>
                     setEditing({ ...editing, preserveExisting })
+                  }
+                />
+                <FormInput
+                  label="Order"
+                  type="number"
+                  value={editing.order?.toString() ?? '0'}
+                  onChange={(order) =>
+                    setEditing({ ...editing, order: parseInt(order) })
                   }
                 />
                 <div className={formStyles.buttonRow}>

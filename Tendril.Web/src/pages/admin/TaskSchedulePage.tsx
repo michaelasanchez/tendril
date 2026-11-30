@@ -25,7 +25,6 @@ import {
   FormText,
 } from '../../components/form';
 import { FormDropdown } from '../../components/form/FormDropdown';
-import { Icon } from '../../components/Icon';
 import formStyles from '../../styles/Form.module.css';
 import type { Guid, ScheduledTask, ScraperDefinition } from '../../types/api';
 import styles from './TaskSchedulePage.module.css';
@@ -93,6 +92,9 @@ export const TaskSchedulePage: React.FC = () => {
 
   const [showDisabled, setShowDisabled] = useState(true);
   const [expandedTaskIds, setExpandedTaskIds] = useState<Set<Guid>>(new Set());
+  const [updatingScraperIds, setUpdatingScraperIds] = useState<Set<Guid>>(
+    new Set(),
+  );
   const [sort, setSort] = useState<Sort | null>({
     key: 'name',
     direction: 'asc',
@@ -172,9 +174,7 @@ export const TaskSchedulePage: React.FC = () => {
     });
   }, [tasks, sort, showDisabled]);
 
-  const activeEventFeeds = scrapers.filter(
-    (scraper) => scraper.isEventFeed && !scraper.disabled,
-  );
+  const eventFeeds = scrapers.filter((scraper) => scraper.isEventFeed);
   const enabledCount = tasks.filter((task) => !task.isDisabled).length;
   const runningCount = tasks.filter((task) => task.status === 'Running').length;
   const disabledCount = tasks.filter((task) => task.isDisabled).length;
@@ -297,6 +297,22 @@ export const TaskSchedulePage: React.FC = () => {
     }
   };
 
+  const toggleScraperDisabled = async (scraper: ScraperDefinition) => {
+    setUpdatingScraperIds((current) => new Set(current).add(scraper.id));
+    try {
+      await ScrapersApi.update(scraper.id, { disabled: !scraper.disabled });
+      await load();
+    } catch (e: any) {
+      alert(e.message ?? 'Failed to update scraper status.');
+    } finally {
+      setUpdatingScraperIds((current) => {
+        const next = new Set(current);
+        next.delete(scraper.id);
+        return next;
+      });
+    }
+  };
+
   const transferScraper = async (
     sourceTask: ScheduledTask,
     destinationTask: ScheduledTask,
@@ -410,6 +426,11 @@ export const TaskSchedulePage: React.FC = () => {
             <tbody>
               {processedTasks.map((t) => {
                 const isExpanded = expandedTaskIds.has(t.id);
+                const moveDestinations = tasks.filter(
+                  (destination) =>
+                    destination.id !== t.id &&
+                    destination.selectionStrategy === 'Selected',
+                );
                 const selectedScrapers = (t.scraperIds ?? []).map((scraperId) =>
                   scrapers.find((scraper) => scraper.id === scraperId),
                 );
@@ -470,7 +491,7 @@ export const TaskSchedulePage: React.FC = () => {
                       <td>
                         <span className={styles.TargetCount}>
                           {t.selectionStrategy === 'All'
-                            ? `${activeEventFeeds.length} feeds`
+                            ? `${eventFeeds.length} feeds`
                             : `${t.scraperIds?.length ?? 0} selected`}
                         </span>
                       </td>
@@ -537,63 +558,121 @@ export const TaskSchedulePage: React.FC = () => {
                               </thead>
                               <tbody>
                                 {selectedScrapers.length > 0 ? (
-                                  selectedScrapers.map((scraper, index) => (
-                                    <tr key={t.scraperIds[index]}>
-                                      <td>
-                                        {scraper?.name ??
-                                          `Unknown scraper (${t.scraperIds[index]})`}
-                                      </td>
-                                      <td>
-                                        <FormDropdown
-                                          id={`schedule-${t.id}-scraper-${t.scraperIds[index]}-actions`}
-                                          title={<Icon name="menu" />}
-                                          hideCaret
-                                          options={[
-                                            ...tasks
-                                              .filter(
-                                                (destination) =>
-                                                  destination.id !== t.id &&
-                                                  destination.selectionStrategy ===
-                                                    'Selected',
-                                              )
-                                              .flatMap((destination) => [
-                                                {
-                                                  value: `move-${destination.id}`,
-                                                  label: `Move to ${destination.name}`,
-                                                  action: () =>
-                                                    transferScraper(
-                                                      t,
-                                                      destination,
-                                                      t.scraperIds[index],
-                                                      'move',
-                                                    ),
-                                                },
-                                                {
-                                                  value: `copy-${destination.id}`,
-                                                  label: `Copy to ${destination.name}`,
-                                                  action: () =>
-                                                    transferScraper(
-                                                      t,
-                                                      destination,
-                                                      t.scraperIds[index],
-                                                      'copy',
-                                                    ),
-                                                },
-                                              ]),
-                                            {
-                                              value: 'remove',
-                                              label: 'Remove from schedule',
-                                              action: () =>
+                                  selectedScrapers
+                                    .sort((a, b) =>
+                                      (a?.name ?? '').localeCompare(
+                                        b?.name ?? '',
+                                      ),
+                                    )
+                                    .map((scraper, index) => (
+                                      <tr
+                                        key={t.scraperIds[index]}
+                                        className={cn(
+                                          scraper?.disabled &&
+                                            styles.DisabledScraperRow,
+                                        )}
+                                      >
+                                        <td>
+                                          <span className={styles.ScraperName}>
+                                            {scraper?.name ??
+                                              `Unknown scraper (${t.scraperIds[index]})`}
+                                          </span>
+                                          {scraper?.disabled && (
+                                            <Badge
+                                              bg="secondary"
+                                              className={
+                                                styles.ScraperDisabledBadge
+                                              }
+                                            >
+                                              Disabled
+                                            </Badge>
+                                          )}
+                                        </td>
+                                        <td>
+                                          <div
+                                            className={styles.ScraperActions}
+                                          >
+                                            <button
+                                              type="button"
+                                              className={
+                                                styles.ScraperActionButton
+                                              }
+                                              disabled={
+                                                !scraper ||
+                                                updatingScraperIds.has(
+                                                  scraper.id,
+                                                )
+                                              }
+                                              onClick={() =>
+                                                scraper &&
+                                                void toggleScraperDisabled(
+                                                  scraper,
+                                                )
+                                              }
+                                              title={
+                                                scraper?.disabled
+                                                  ? 'Enable scraper'
+                                                  : 'Disable scraper'
+                                              }
+                                              aria-label={
+                                                scraper?.disabled
+                                                  ? `Enable ${scraper.name}`
+                                                  : scraper
+                                                    ? `Disable ${scraper.name}`
+                                                    : 'Scraper unavailable'
+                                              }
+                                            >
+                                              <Power size={14} />
+                                              {scraper?.disabled
+                                                ? 'Enable'
+                                                : 'Disable'}
+                                            </button>
+                                            {moveDestinations.length > 0 ? (
+                                              <FormDropdown
+                                                id={`schedule-${t.id}-scraper-${t.scraperIds[index]}-move`}
+                                                title="Move to"
+                                                options={moveDestinations.map(
+                                                  (destination) => ({
+                                                    value: `move-${destination.id}`,
+                                                    label: destination.name,
+                                                    action: () =>
+                                                      transferScraper(
+                                                        t,
+                                                        destination,
+                                                        t.scraperIds[index],
+                                                        'move',
+                                                      ),
+                                                  }),
+                                                )}
+                                              />
+                                            ) : (
+                                              <button
+                                                type="button"
+                                                className={
+                                                  styles.ScraperActionButton
+                                                }
+                                                disabled
+                                              >
+                                                Move to
+                                              </button>
+                                            )}
+                                            <button
+                                              type="button"
+                                              className={`${styles.ScraperActionButton} ${styles.DangerAction}`}
+                                              onClick={() =>
                                                 removeScraperFromTask(
                                                   t,
                                                   t.scraperIds[index],
-                                                ),
-                                            },
-                                          ]}
-                                        />
-                                      </td>
-                                    </tr>
-                                  ))
+                                                )
+                                              }
+                                              title="Remove scraper from schedule"
+                                            >
+                                              <Trash2 size={14} />
+                                            </button>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    ))
                                 ) : (
                                   <tr>
                                     <td
@@ -768,14 +847,17 @@ export const TaskSchedulePage: React.FC = () => {
                     <label className="form-label">
                       Active event feed targets
                     </label>
-                    {activeEventFeeds.length > 0 ? (
+                    {eventFeeds.length > 0 ? (
                       <div className={styles.TargetGrid}>
-                        {activeEventFeeds.map((scraper) => {
+                        {eventFeeds.map((scraper) => {
                           const isChecked =
                             editing.scraperIds?.includes(scraper.id) ?? false;
                           return (
                             <div
-                              className={styles.TargetOption}
+                              className={cn(
+                                styles.TargetOption,
+                                scraper.disabled && styles.DisabledTargetOption,
+                              )}
                               key={scraper.id}
                             >
                               <FormCheck
@@ -785,6 +867,14 @@ export const TaskSchedulePage: React.FC = () => {
                                   handleScraperToggle(scraper.id, checked)
                                 }
                               />
+                              {scraper.disabled && (
+                                <Badge
+                                  bg="secondary"
+                                  className={styles.TargetDisabledBadge}
+                                >
+                                  Disabled
+                                </Badge>
+                              )}
                             </div>
                           );
                         })}

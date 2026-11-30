@@ -181,6 +181,14 @@ public class StaticScraper(IJsonLdProcessor jsonLd)
                     var targetNode = FindNode(item, step, def.ExtractionStrategy);
 
                     var url = targetNode?.GetAttributeValue("href", "");
+                    if (!string.IsNullOrWhiteSpace(url))
+                    {
+                        url = System.Net.WebUtility.HtmlDecode(url);
+                        if (Uri.TryCreate(url, UriKind.Relative, out _))
+                        {
+                            url = new Uri(new Uri(currentUrl), url).ToString();
+                        }
+                    }
 
                     result.Data.Fields[step.OutputField] = url;
 

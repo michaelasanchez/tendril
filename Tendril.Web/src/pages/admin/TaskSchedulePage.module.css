@@ -248,6 +248,21 @@
   overflow-wrap: anywhere;
 }
 
+.DisabledScraperRow td:first-child {
+  color: var(--muted-foreground);
+}
+
+.ScraperName {
+  margin-right: 0.5rem;
+}
+
+.ScraperDisabledBadge {
+  font-size: 0.65rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
 .AssignedScraperTable td:last-child {
   width: 1%;
   white-space: nowrap;
@@ -257,15 +272,42 @@
   margin: 0;
 }
 
-.AssignedScraperTable :global(.dropdown-toggle) {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
+.ScraperActions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ScraperActions :global(.form-group) {
+  margin: 0;
+}
+
+.ScraperActions :global(.dropdown-toggle),
+.ScraperActionButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  padding: 0 0.6rem;
   border-color: var(--border);
   background: transparent;
   color: var(--foreground);
+}
+
+.ScraperActionButton {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.ScraperActionButton:hover:not(:disabled) {
+  background: var(--card);
+}
+
+.ScraperActionButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .NoAssignedScrapers,
@@ -376,10 +418,29 @@
 
 .TargetOption {
   min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--background);
+}
+
+.DisabledTargetOption {
+  border-style: dashed;
+}
+
+.DisabledTargetOption :global(.form-check-label) {
+  color: var(--muted-foreground);
+}
+
+.TargetDisabledBadge {
+  flex: 0 0 auto;
+  font-size: 0.6rem;
+  font-weight: 500;
+  text-transform: uppercase;
 }
 
 .NoTargets {
