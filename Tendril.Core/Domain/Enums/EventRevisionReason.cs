@@ -5,5 +5,6 @@ public enum EventRevisionReason
     FieldUpdate,
     Superseded,
     Merge,
-    Disable
+    Disable,
+    Cancelled
 }

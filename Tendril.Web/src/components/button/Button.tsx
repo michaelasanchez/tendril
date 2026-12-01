@@ -6,6 +6,7 @@ export type Variant =
   | 'default'
   | 'active' // TODO: should we get rid of this?
   | 'primary'
+  | 'link'
   | 'outline-primary'
   | 'outline-secondary'
   | 'danger'

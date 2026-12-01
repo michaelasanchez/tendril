@@ -279,7 +279,8 @@ export type EventRevisionReason =
   | 'FieldUpdate'
   | 'Superseded'
   | 'Merge'
-  | 'Disable';
+  | 'Disable'
+  | 'Cancelled';
 
 export interface EventRevision {
   id: Guid;

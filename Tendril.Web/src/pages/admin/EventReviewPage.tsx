@@ -10,7 +10,7 @@ import { SquareButton as Button } from '../../components/button';
 import { FormDate, FormSelect } from '../../components/form';
 import { Icon } from '../../components/Icon';
 import { ReviewEventCard } from '../../events';
-import { PotentiallyRemovedEventsTab } from './PotentiallyRemovedEventsTab';
+import { PotentiallyRemovedEventsTab } from './event-review/PotentiallyRemovedEventsTab';
 import { pageStyles } from '../../styles';
 import type {
   Category,
@@ -200,7 +200,7 @@ export const EventReviewPage: React.FC = () => {
       </Nav>
 
       {activeTab === 'removed' ? (
-        <PotentiallyRemovedEventsTab />
+        <PotentiallyRemovedEventsTab scrapers={scrapers} />
       ) : (
         <>
       <Card className={styles.reviewControls}>

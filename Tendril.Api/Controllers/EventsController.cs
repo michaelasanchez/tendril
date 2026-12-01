@@ -211,9 +211,21 @@ public class EventsController(IEventRepository events, IEventRevisionRepository 
 
         if (@event is not null)
         {
+            var previousStatus = @event.Status;
             PatchEvent(@event, request);
 
-            await events.UpdateAsync(@event, ct);
+            if (previousStatus != EventStatus.Suppressed &&
+                @event.Status == EventStatus.Suppressed)
+            {
+                await eventRevisions.AddAsync(CreateSuppressionRevision(
+                    @event,
+                    previousStatus,
+                    request.RevisionReason), ct);
+            }
+            else
+            {
+                await events.UpdateAsync(@event, ct);
+            }
         }
 
         return NoContent();
@@ -229,9 +241,21 @@ public class EventsController(IEventRepository events, IEventRevisionRepository 
 
         foreach (var @event in all)
         {
+            var previousStatus = @event.Status;
             PatchEvent(@event, request.Patch);
 
-            await events.UpdateAsync(@event, ct);
+            if (previousStatus != EventStatus.Suppressed &&
+                @event.Status == EventStatus.Suppressed)
+            {
+                await eventRevisions.AddAsync(CreateSuppressionRevision(
+                    @event,
+                    previousStatus,
+                    request.Patch.RevisionReason), ct);
+            }
+            else
+            {
+                await events.UpdateAsync(@event, ct);
+            }
         }
 
         return NoContent();
@@ -265,4 +289,24 @@ public class EventsController(IEventRepository events, IEventRevisionRepository 
             e.RequiresReviewAtUtc = DateTimeOffset.UtcNow;
         }
     }
+
+    private static EventRevision CreateSuppressionRevision(
+        Event @event,
+        EventStatus previousStatus,
+        EventRevisionReason? reason) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            EventId = @event.Id,
+            Reason = reason ?? EventRevisionReason.Disable,
+            ChangedAtUtc = DateTimeOffset.UtcNow,
+            ChangedFieldsJson = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                status = new
+                {
+                    from = previousStatus.ToString(),
+                    to = EventStatus.Suppressed.ToString()
+                }
+            })
+        };
 }

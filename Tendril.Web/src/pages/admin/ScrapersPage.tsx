@@ -14,11 +14,13 @@ type SortKey =
   | 'state'
   | 'lastSuccessUtc'
   | 'lastFailureUtc'
+  | 'executionMode'
+  | 'extractionStrategy'
   | 'pendingEvents';
 
 type SortDirection = 'asc' | 'desc';
 
-interface ScrapersPageProps { }
+interface ScrapersPageProps {}
 
 interface Sort {
   key: SortKey;
@@ -58,6 +60,14 @@ const sortScrapers = (
       case 'state':
         return compareNullable(a.state, b.state, (aState, bState) =>
           aState.localeCompare(bState),
+        );
+      case 'executionMode':
+        return compareNullable(a.executionMode, b.executionMode, (aMode, bMode) =>
+          aMode.localeCompare(bMode),
+        );
+      case 'extractionStrategy':
+        return compareNullable(a.extractionStrategy, b.extractionStrategy, (aStrategy, bStrategy) =>
+          aStrategy.localeCompare(bStrategy),
         );
       case 'pendingEvents':
         return compareNullable(
@@ -102,7 +112,7 @@ const TableHeader: React.FC<{
   );
 };
 
-export const ScrapersPage: React.FC<ScrapersPageProps> = ({ }) => {
+export const ScrapersPage: React.FC<ScrapersPageProps> = ({}) => {
   const [scrapers, setScrapers] = useState<ScraperDefinition[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,9 +125,9 @@ export const ScrapersPage: React.FC<ScrapersPageProps> = ({ }) => {
     sortStorage.exists()
       ? JSON.parse(sortStorage.fetch()!)
       : {
-        key: 'name',
-        direction: 'asc',
-      },
+          key: 'name',
+          direction: 'asc',
+        },
   );
 
   useEffect(() => {
@@ -257,6 +267,18 @@ export const ScrapersPage: React.FC<ScrapersPageProps> = ({ }) => {
                 onSort={onSort}
               />
               <TableHeader
+                label="Execution"
+                sort={sort}
+                sortKey="executionMode"
+                onSort={onSort}
+              />
+              <TableHeader
+                label="Strategy"
+                sort={sort}
+                sortKey="extractionStrategy"
+                onSort={onSort}
+              />
+              <TableHeader
                 label="Pending"
                 sort={sort}
                 sortKey="pendingEvents"
@@ -268,7 +290,7 @@ export const ScrapersPage: React.FC<ScrapersPageProps> = ({ }) => {
           {scraperGroups.map(({ key, scrapers }) => (
             <tbody key={key}>
               <tr className={tableStyles.GroupHeader}>
-                <td colSpan={7}>
+                <td colSpan={9}>
                   {key} ({scrapers?.length})
                 </td>
               </tr>
@@ -279,8 +301,7 @@ export const ScrapersPage: React.FC<ScrapersPageProps> = ({ }) => {
                   className={tableStyles.Clickable}
                   onClick={() => navigate(`/admin/scrapers/${s.id}`)}
                 >
-                  <td>{s.name}
-                  </td>
+                  <td>{s.name}</td>
                   <td>
                     <Button href={s.baseUrl} target="_blank">
                       <Icon name="external" />
@@ -299,7 +320,7 @@ export const ScrapersPage: React.FC<ScrapersPageProps> = ({ }) => {
                         }
                         title={
                           s.state === 'Unhealthy'
-                            ? s.lastErrorMessage ?? s.stateMessage
+                            ? (s.lastErrorMessage ?? s.stateMessage)
                             : s.stateMessage
                         }
                       >
@@ -329,6 +350,8 @@ export const ScrapersPage: React.FC<ScrapersPageProps> = ({ }) => {
                   <td>
                     {s.lastFailureUtc ? formatDate(s.lastFailureUtc) : '-'}
                   </td>
+                  <td>{s.executionMode}</td>
+                  <td>{s.extractionStrategy}</td>
                   <td>{s.pendingEvents}</td>
                   {/* <td className={tableStyles.TableActions}>
                     <div>

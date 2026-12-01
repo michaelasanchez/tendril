@@ -1,5 +1,6 @@
 import type {
   Event,
+  EventRevisionReason,
   EventResponse,
   EventStatus,
   Guid,
@@ -13,6 +14,7 @@ export interface PatchEventRequest {
   eventGroupId?: Guid;
   clearEventGroup?: boolean;
   status?: EventStatus;
+  revisionReason?: EventRevisionReason;
   requiresReview?: boolean;
 }
 

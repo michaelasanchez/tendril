@@ -560,8 +560,10 @@ export const TaskSchedulePage: React.FC = () => {
                                 {selectedScrapers.length > 0 ? (
                                   selectedScrapers
                                     .sort((a, b) =>
-                                      (a?.name ?? '').localeCompare(
-                                        b?.name ?? '',
+                                      (
+                                        a?.name?.replace(/^The /i, '') ?? ''
+                                      ).localeCompare(
+                                        b?.name?.replace(/^The /i, '') ?? '',
                                       ),
                                     )
                                     .map((scraper, index) => (
