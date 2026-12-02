@@ -4,6 +4,7 @@ import { apiDelete, apiGet, apiPost, apiPut } from './client';
 export interface CreateCategoryRequest {
   name: string;
   description: string;
+  parentId: Guid | null;
 }
 
 export interface UpdateCategoryRequest extends Partial<CreateCategoryRequest> {}

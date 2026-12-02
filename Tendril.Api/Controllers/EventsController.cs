@@ -56,6 +56,125 @@ public class EventsController(
         });
     }
 
+    [HttpGet("all")]
+    [Authorize]
+    public async Task<ActionResult<EventResponse>> GetAll(
+        [FromQuery] string? title,
+        [FromQuery] EventStatus? status,
+        [FromQuery] Guid? scraperId,
+        [FromQuery] Guid? categoryId,
+        [FromQuery] bool uncategorized,
+        [FromQuery] DateTimeOffset? startDate,
+        [FromQuery] DateTimeOffset? endDate,
+        [FromQuery] int? limit,
+        [FromQuery] Guid? cursor,
+        CancellationToken cancellationToken)
+    {
+        var filter = new EventFilter
+        {
+            Title = title,
+            Status = status,
+            ScraperId = scraperId,
+            CategoryId = categoryId,
+            Uncategorized = uncategorized,
+            StartDate = startDate,
+            EndDate = endDate
+        };
+        var result = await events.GetAll(filter, limit, cursor, cancellationToken);
+
+        return Ok(new EventResponse
+        {
+            Items = mapper.Map<List<EventDto>>(result.Items),
+            CategoryIds = [.. result.Items
+                .Where(x => x.CategoryId is not null)
+                .Select(x => x.CategoryId!.Value)
+                .Distinct()],
+            VenueIds = [.. result.Items
+                .Where(x => x.VenueId is not null)
+                .Select(x => x.VenueId!.Value)
+                .Distinct()],
+            NextCursor = result.NextCursor,
+            HasNextPage = result.HasNextPage,
+            TotalCount = result.TotalCount
+        });
+    }
+
+    [HttpPatch("all")]
+    [Authorize]
+    public async Task<ActionResult> UpdateAllMatching(
+        [FromBody] PatchEventsByFilterRequest request,
+        CancellationToken cancellationToken)
+    {
+        var filter = new EventFilter
+        {
+            Title = request.Filter.Title,
+            Status = request.Filter.Status,
+            ScraperId = request.Filter.ScraperId,
+            CategoryId = request.Filter.CategoryId,
+            Uncategorized = request.Filter.Uncategorized,
+            StartDate = request.Filter.StartDate,
+            EndDate = request.Filter.EndDate
+        };
+
+        if (string.IsNullOrWhiteSpace(filter.Title) &&
+            filter.Status is null &&
+            filter.ScraperId is null &&
+            filter.CategoryId is null &&
+            !filter.Uncategorized &&
+            filter.StartDate is null &&
+            filter.EndDate is null)
+        {
+            return BadRequest("At least one filter is required for an all-matching update.");
+        }
+
+        var matchingEvents = await events.GetByFilter(filter, cancellationToken);
+        if (matchingEvents.Count != request.ExpectedCount)
+        {
+            return Conflict(new
+            {
+                message = "The matching event count changed. Refresh the filtered list before applying this update.",
+                actualCount = matchingEvents.Count
+            });
+        }
+
+        List<Tag>? requestedTags = null;
+        if (request.Patch.TagIds is not null)
+        {
+            var requestedTagIds = request.Patch.TagIds.Distinct().ToList();
+            requestedTags = await tags.GetByIdsAsync(requestedTagIds, cancellationToken);
+            if (requestedTags.Count != requestedTagIds.Count)
+            {
+                return BadRequest("One or more tag IDs are invalid.");
+            }
+        }
+
+        foreach (var @event in matchingEvents)
+        {
+            if (requestedTags is not null)
+            {
+                SetEventTags(@event, requestedTags);
+            }
+
+            var previousStatus = @event.Status;
+            PatchEvent(@event, request.Patch);
+
+            if (previousStatus != EventStatus.Suppressed &&
+                @event.Status == EventStatus.Suppressed)
+            {
+                await eventRevisions.AddAsync(CreateSuppressionRevision(
+                    @event,
+                    previousStatus,
+                    request.Patch.RevisionReason), cancellationToken);
+            }
+            else
+            {
+                await events.UpdateAsync(@event, cancellationToken);
+            }
+        }
+
+        return NoContent();
+    }
+
     [HttpGet("{eventId:guid}")]
     public async Task<ActionResult<EventDto>> GetById(Guid eventId, CancellationToken cancellationToken)
     {
@@ -311,6 +430,10 @@ public class EventsController(
         if (request.CategoryId is not null && request.CategoryId != Guid.Empty)
         {
             e.CategoryId = request.CategoryId;
+        }
+        else if (request.ClearCategory)
+        {
+            e.CategoryId = null;
         }
 
         if (request.EventGroupId is Guid eventGroupId)

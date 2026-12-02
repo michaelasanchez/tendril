@@ -1,15 +1,14 @@
 import cn from 'classnames';
-import { format, startOfDay } from 'date-fns';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Card, Form, Modal } from 'react-bootstrap';
+import { startOfDay } from 'date-fns';
+import { useEffect, useMemo, useState } from 'react';
+import { Card, Form, Modal } from 'react-bootstrap';
 import { EventGroupsApi } from '../api/eventGroups';
 import { EventsApi } from '../api/events';
 import { TagApi } from '../api/tags';
-import NoImage from '../assets/no-image.svg';
-import { SquareButton as Button, SquareButton } from '../components/button';
+import { SquareButton as Button } from '../components/button';
 import { FormCheck, FormSelect } from '../components/form';
 import { FormDropdown } from '../components/form/FormDropdown';
-import { Icon } from '../components/Icon';
+import { EventViewer } from '../events/EventViewer';
 import { cardStyles, pageStyles } from '../styles';
 import type { Category, Event, EventGroup, Guid, Tag } from '../types/api';
 import styles from './Tab.module.css';
@@ -61,8 +60,6 @@ const defaultStats = (): Stats => ({
 const today = startOfDay(new Date());
 const ungroupedFilterKey = '__ungrouped__';
 const allEventGroupsFilterKey = '__all__';
-const sameTagIds = (left: Guid[], right: Guid[]) =>
-  left.length === right.length && left.every((id) => right.includes(id));
 
 export const OutputTab: React.FC<Props> = ({
   scraperId,
@@ -87,12 +84,6 @@ export const OutputTab: React.FC<Props> = ({
   );
   const [eventGroups, setEventGroups] = useState<EventGroup[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
-  const [eventTagDrafts, setEventTagDrafts] = useState<Record<Guid, Guid[]>>(
-    {},
-  );
-  const [savingEventTags, setSavingEventTags] = useState<Set<Guid>>(
-    () => new Set(),
-  );
   const [loadingEventGroups, setLoadingEventGroups] = useState(false);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
@@ -102,7 +93,6 @@ export const OutputTab: React.FC<Props> = ({
   const [tagIdsToAssign, setTagIdsToAssign] = useState<Guid[]>([]);
   const [assigningTags, setAssigningTags] = useState(false);
   const [assignTagsError, setAssignTagsError] = useState<string | null>(null);
-  const eventRowRefs = useRef(new Map<Guid, HTMLDivElement>());
 
   useEffect(() => {
     if (scraperId !== 'new') {
@@ -151,12 +141,6 @@ export const OutputTab: React.FC<Props> = ({
     setSelectedIds(new Set());
     setEventGroupFilter(allEventGroupsFilterKey);
   }, [scraperId]);
-
-  useEffect(() => {
-    setEventTagDrafts(
-      Object.fromEntries(events.map((event) => [event.id, event.tagIds ?? []])),
-    );
-  }, [events]);
 
   const availableEventGroups = useMemo(() => {
     const usedGroupIds = new Set(
@@ -403,22 +387,6 @@ export const OutputTab: React.FC<Props> = ({
     }
   };
 
-  const updateEventTags = async (eventId: Guid, tagIds: Guid[]) => {
-    setSavingEventTags((current) => new Set(current).add(eventId));
-    try {
-      await EventsApi.patch(eventId, { tagIds });
-      await loadEvents();
-    } catch (error) {
-      console.error('Failed to update event tags', error);
-    } finally {
-      setSavingEventTags((current) => {
-        const next = new Set(current);
-        next.delete(eventId);
-        return next;
-      });
-    }
-  };
-
   return (
     <>
       <div className={pageStyles.pageHeader}>
@@ -568,7 +536,8 @@ export const OutputTab: React.FC<Props> = ({
                 onChange={(value) => {
                   if (value !== '__select__') {
                     void applyBulkPatch({
-                      categoryId: value === '__none__' ? null : value,
+                      categoryId: value === '__none__' ? undefined : value,
+                      clearCategory: value === '__none__',
                     });
                   }
                 }}
@@ -648,270 +617,17 @@ export const OutputTab: React.FC<Props> = ({
           )}
         </Card.Body>
       </Card>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(1, 1fr)',
-          gap: '1rem',
-          placeItems: 'stretch',
-        }}
-      >
-        {filteredEvents.map((e) => (
-          <div
-            key={e.id}
-            className={styles.EventRow}
-            style={{ display: 'flex', gap: '1em', alignItems: 'stretch' }}
-            ref={(element) => {
-              if (element) {
-                eventRowRefs.current.set(e.id, element);
-              } else {
-                eventRowRefs.current.delete(e.id);
-              }
-            }}
-            tabIndex={0}
-            role="group"
-            aria-label={`Event row: ${e.title}. Use arrow keys to move between events and space to select.`}
-            onKeyDown={(event) => {
-              if (event.target !== event.currentTarget) {
-                return;
-              }
-              const index = filteredEvents.findIndex(
-                (visibleEvent) => visibleEvent.id === e.id,
-              );
-              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                event.preventDefault();
-                const nextIndex = index + (event.key === 'ArrowDown' ? 1 : -1);
-                if (nextIndex >= 0 && nextIndex < filteredEvents.length) {
-                  eventRowRefs.current
-                    .get(filteredEvents[nextIndex].id)
-                    ?.focus();
-                }
-              } else if (event.key === ' ') {
-                event.preventDefault();
-                toggleEventSelection(e.id);
-              }
-            }}
-          >
-            <Form.Check
-              type="checkbox"
-              aria-label={`Select ${e.title}`}
-              checked={selectedIds.has(e.id)}
-              tabIndex={-1}
-              onChange={() => toggleEventSelection(e.id)}
-            />
-            <div style={{ flexGrow: 1 }}>
-              <Card
-                className={
-                  selectedIds.has(e.id) ? styles.SelectedEvent : undefined
-                }
-                style={{
-                  display: 'flex',
-                  flexDirection: 'row',
-                  flexGrow: 1,
-                  opacity: e.status === 'Suppressed' ? 0.4 : 1,
-                  border: e.requiresReview
-                    ? '2px solid #7a3333'
-                    : e.status === 'Pending'
-                      ? '2px dashed orange'
-                      : undefined,
-                  boxShadow: e.requiresReview
-                    ? '0 0 10px #c96f6f88'
-                    : undefined,
-                }}
-              >
-                {
-                  <Card.Img
-                    src={e.imageUrl ? e.imageUrl : NoImage}
-                    style={{
-                      maxWidth: '120px',
-                      borderTopRightRadius: 0,
-                      borderBottomRightRadius: 0,
-                    }}
-                  />
-                }
-                <Card.Body
-                  style={{
-                    display: 'flex',
-                    gap: '1em',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <div>
-                    <h3>{e.title}</h3>
-                    <div className="d-flex flex-wrap align-items-center gap-1 mb-2">
-                      {e.tagIds?.length > 0 && (
-                        <>
-                          <span className="small fw-semibold me-1">Tags:</span>{' '}
-                          {e.tagIds.map((tagId) => {
-                            const tag = tags.find((item) => item.id === tagId);
-                            return (
-                              <Badge key={tagId} bg="primary">
-                                {tag?.name ?? 'Unknown tag'}
-                              </Badge>
-                            );
-                          })}
-                        </>
-                      )}
-                    </div>
-                    <p
-                      className={cn(
-                        styles.Clamp,
-                        !e.description && styles.Muted,
-                      )}
-                    >
-                      {e.description ?? 'No description available'}
-                    </p>
-                    <label>
-                      <h4>
-                        {format(
-                          new Date(
-                            (e.showStartTime ? e.startDateTime : e.startDate)!,
-                          ),
-                          'MMM dd yyy',
-                        )}
-                      </h4>
-                      {e.showStartTime &&
-                        format(new Date(e.startDateTime!), 'hh:mm aa')}
-                    </label>
-                    <div>
-                      {e.detailsUrl && (
-                        <SquareButton href={e.detailsUrl} target="_blank">
-                          Details
-                        </SquareButton>
-                      )}
-                      {e.ticketUrl && (
-                        <SquareButton href={e.ticketUrl} target="_blank">
-                          Tickets
-                        </SquareButton>
-                      )}
-                    </div>
-                  </div>
-                  <div>
-                    <SquareButton>
-                      <Icon name="copy" />
-                    </SquareButton>
-                  </div>
-                </Card.Body>
-              </Card>
-              {e.scrapedAtUtc ? (
-                <small>
-                  <span className="text-muted">Scraped:</span>{' '}
-                  {`${format(new Date(e.scrapedAtUtc), 'MM-dd-yy hh:mm aa')}`}
-                </small>
-              ) : (
-                ''
-              )}
-            </div>
-            <div style={{ minWidth: '120px', width: '120px' }}>
-              <FormSelect
-                label="Category"
-                value={
-                  categories?.find((c) => c.name == e.categoryName)?.id ?? ''
-                }
-                options={[
-                  { value: '', label: 'None' },
-                  ...(categories?.map((c) => ({
-                    value: c.id,
-                    label: c.name,
-                  })) ?? []),
-                ]}
-                onChange={(value) =>
-                  EventsApi.patch(e.id, {
-                    categoryId: value || null,
-                  }).then(() => loadEvents())
-                }
-              />
-              <FormSelect
-                className="mt-2"
-                label="Series"
-                value={e.eventGroupId ?? ''}
-                disabled={loadingEventGroups}
-                options={[
-                  { value: '', label: 'None' },
-                  ...availableEventGroups.map((group) => ({
-                    value: group.id,
-                    label: group.name ?? '(Unnamed series)',
-                  })),
-                ]}
-                onChange={(value) => void updateEventGroup(e.id, value)}
-              />
-              <Form.Group className="mt-2">
-                <Form.Label>Tags</Form.Label>
-                <Form.Select
-                  multiple
-                  aria-label={`Tags for ${e.title}`}
-                  value={eventTagDrafts[e.id] ?? e.tagIds ?? []}
-                  disabled={tags.length === 0}
-                  onChange={(event) => {
-                    const selectedTagIds = Array.from(
-                      event.currentTarget.selectedOptions,
-                      (option) => option.value,
-                    );
-                    setEventTagDrafts((current) => ({
-                      ...current,
-                      [e.id]: selectedTagIds,
-                    }));
-                  }}
-                >
-                  {tags.map((tag) => (
-                    <option key={tag.id} value={tag.id}>
-                      {tag.name}
-                    </option>
-                  ))}
-                </Form.Select>
-                {!sameTagIds(
-                  eventTagDrafts[e.id] ?? e.tagIds ?? [],
-                  e.tagIds ?? [],
-                ) && (
-                  <Button
-                    className="mt-1"
-                    disabled={savingEventTags.has(e.id)}
-                    onClick={() =>
-                      void updateEventTags(e.id, eventTagDrafts[e.id] ?? [])
-                    }
-                  >
-                    {savingEventTags.has(e.id) ? 'Saving...' : 'Save tags'}
-                  </Button>
-                )}
-              </Form.Group>
-            </div>
-            <div className={styles.ActionContainer}>
-              <Button
-                disabled={e.status === 'Suppressed'}
-                onClick={() =>
-                  EventsApi.patch(e.id, {
-                    status: e.status === 'Pending' ? 'Published' : 'Pending',
-                  }).then(() => loadEvents())
-                }
-              >
-                <Icon name={e.status === 'Pending' ? 'publish' : 'unpublish'} />
-              </Button>
-              <Button
-                onClick={() =>
-                  EventsApi.patch(e.id, {
-                    status:
-                      e.status !== 'Suppressed' ? 'Suppressed' : 'Pending',
-                  }).then(() => loadEvents())
-                }
-              >
-                <Icon
-                  name={e.status !== 'Suppressed' ? 'archive' : 'unarchive'}
-                />
-              </Button>
-              <Button
-                onClick={() =>
-                  EventsApi.patch(e.id, {
-                    requiresReview: !e.requiresReview,
-                  }).then(() => loadEvents())
-                }
-              >
-                <Icon name={e.requiresReview ? 'flagOff' : 'flag'} />
-              </Button>
-            </div>
-          </div>
-          // <EventCard key={e.id} event={e} />
-        ))}
-      </div>
+      <EventViewer
+        events={filteredEvents}
+        categories={categories}
+        eventGroups={eventGroups}
+        eventGroupOptions={availableEventGroups}
+        tags={tags}
+        loadingEventGroups={loadingEventGroups}
+        loadEvents={loadEvents}
+        selectedIds={selectedIds}
+        onToggleSelection={toggleEventSelection}
+      />
       <Modal
         show={showTagModal}
         centered

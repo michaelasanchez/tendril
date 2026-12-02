@@ -106,6 +106,110 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
         return await query.FirstOrDefaultAsync(ct);
     }
 
+    public async Task<PagedResponse<Event>> GetAll(
+        EventFilter filter,
+        int? limit,
+        Guid? cursor,
+        CancellationToken ct = default)
+    {
+        var query = ApplyAdminFilter(_context.Events
+            .Include(x => x.Category)
+            .Include(x => x.Venue)
+            .Include(x => x.EventTags)
+            .AsNoTracking(), filter);
+
+        var totalCount = await query.CountAsync(ct);
+
+        if (cursor.HasValue)
+        {
+            var reference = await _context.Events
+                .Where(e => e.Id == cursor)
+                .Select(e => new { e.StartUtc, e.Id })
+                .FirstOrDefaultAsync(ct);
+
+            if (reference != null)
+            {
+                query = query.Where(e =>
+                    e.StartUtc > reference.StartUtc ||
+                    (e.StartUtc == reference.StartUtc && e.Id.CompareTo(reference.Id) > 0));
+            }
+        }
+
+        var actualLimit = Math.Clamp(limit ?? defaultLimit, 1, defaultLimit);
+        var results = await query
+            .OrderBy(e => e.StartUtc)
+            .ThenBy(e => e.Id)
+            .Take(actualLimit + 1)
+            .ToListAsync(ct);
+
+        var hasNextPage = results.Count > actualLimit;
+        if (hasNextPage)
+        {
+            results.RemoveAt(results.Count - 1);
+        }
+
+        return new PagedResponse<Event>
+        {
+            Items = results,
+            NextCursor = hasNextPage ? results.LastOrDefault()?.Id : null,
+            HasNextPage = hasNextPage,
+            TotalCount = totalCount
+        };
+    }
+
+    public async Task<List<Event>> GetByFilter(
+        EventFilter filter,
+        CancellationToken ct = default)
+    {
+        return await ApplyAdminFilter(_context.Events
+                .Include(x => x.Category)
+                .Include(x => x.Venue)
+                .Include(x => x.EventTags), filter)
+            .ToListAsync(ct);
+    }
+
+    private static IQueryable<Event> ApplyAdminFilter(
+        IQueryable<Event> query,
+        EventFilter filter)
+    {
+        if (!string.IsNullOrWhiteSpace(filter.Title))
+        {
+            var title = filter.Title.Trim();
+            query = query.Where(e => e.Title.Contains(title));
+        }
+
+        if (filter.Status.HasValue)
+        {
+            query = query.Where(e => e.Status == filter.Status.Value);
+        }
+
+        if (filter.ScraperId.HasValue)
+        {
+            query = query.Where(e => e.ScraperDefinitionId == filter.ScraperId.Value);
+        }
+
+        if (filter.CategoryId.HasValue)
+        {
+            query = query.Where(e => e.CategoryId == filter.CategoryId.Value);
+        }
+        else if (filter.Uncategorized)
+        {
+            query = query.Where(e => e.CategoryId == null);
+        }
+
+        if (filter.StartDate.HasValue)
+        {
+            query = query.Where(e => e.StartUtc.Date >= filter.StartDate.Value.Date);
+        }
+
+        if (filter.EndDate.HasValue)
+        {
+            query = query.Where(e => e.StartUtc.Date <= filter.EndDate.Value.Date);
+        }
+
+        return query;
+    }
+
     public async Task<List<Event>> GetByIds(List<Guid> eventIds, CancellationToken ct = default)
     {
         var query = _context.Events

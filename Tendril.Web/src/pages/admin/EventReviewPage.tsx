@@ -10,6 +10,7 @@ import { SquareButton as Button } from '../../components/button';
 import { FormDate, FormSelect } from '../../components/form';
 import { Icon } from '../../components/Icon';
 import { ReviewEventCard } from '../../events';
+import { AllEventsTab } from './event-review/AllEventsTab';
 import { PotentiallyRemovedEventsTab } from './event-review/PotentiallyRemovedEventsTab';
 import { pageStyles } from '../../styles';
 import type {
@@ -36,13 +37,21 @@ export const EventReviewPage: React.FC = () => {
   );
   const [categories, setCategories] = useState<Category[]>([]);
   const [scrapers, setScrapers] = useState<ScraperDefinition[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadingStatus, setLoadingStatus] = useState<EventStatus | null>(null);
+  const [initializedStatuses, setInitializedStatuses] = useState<
+    Partial<Record<EventStatus, boolean>>
+  >({});
+  const [removedTabStatus, setRemovedTabStatus] = useState({
+    loading: false,
+    count: 0,
+    initialized: false,
+  });
   const [selectedKeepByReview, setSelectedKeepByReview] = useState<
     Record<Guid, Guid>
   >({});
   const [activeTab, setActiveTab] = useState<
-    'pending' | 'published' | 'removed'
-  >('pending');
+    'events' | 'pending' | 'published' | 'removed'
+  >('events');
 
   const [filter, setFilter] = useState<EventFilter>({
     from: format(new Date(), 'yyyy-MM-dd'),
@@ -52,6 +61,12 @@ export const EventReviewPage: React.FC = () => {
   });
 
   const navigate = useNavigate();
+  const handleRemovedTabStatusChange = useCallback(
+    (loading: boolean, count: number, initialized: boolean) => {
+      setRemovedTabStatus({ loading, count, initialized });
+    },
+    [],
+  );
 
   const filteredReviewPayloads = useMemo(
     () =>
@@ -81,7 +96,9 @@ export const EventReviewPage: React.FC = () => {
   ).length;
 
   const loadData = useCallback(async (status: EventStatus, signal?: AbortSignal) => {
-    setLoading(true);
+    setLoadingStatus(status);
+    setReviewPayloads([]);
+    setSelectedKeepByReview({});
     try {
       const [reviewData, categoriesData, scrapersData] = await Promise.all([
         EventsApi.getReview(status, signal),
@@ -89,15 +106,20 @@ export const EventReviewPage: React.FC = () => {
         ScrapersApi.getAll(signal),
       ]);
       setReviewPayloads(reviewData);
+      setInitializedStatuses((current) => ({ ...current, [status]: true }));
       setSelectedKeepByReview({});
       setCategories(
         categoriesData.sort((a, b) => a.name.localeCompare(b.name)),
       );
       setScrapers(scrapersData);
     } catch (e) {
-      console.error('Failed to sync review portal', e);
+      if (!signal?.aborted) {
+        console.error('Failed to sync review portal', e);
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoadingStatus(null);
+      }
     }
   }, []);
 
@@ -118,14 +140,23 @@ export const EventReviewPage: React.FC = () => {
   );
 
   useEffect(() => {
-    if (activeTab === 'removed') return;
+    if (activeTab === 'events') return;
+    if (activeTab === 'removed') {
+      return () => {
+        setRemovedTabStatus((current) => ({ ...current, loading: false }));
+      };
+    }
 
     const controller = new AbortController();
     loadData(
       activeTab === 'published' ? 'Published' : 'Pending',
       controller.signal,
     );
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      const status = activeTab === 'published' ? 'Published' : 'Pending';
+      setLoadingStatus((current) => (current === status ? null : current));
+    };
   }, [activeTab, loadData]);
 
   return (
@@ -134,7 +165,7 @@ export const EventReviewPage: React.FC = () => {
         <h2>
           Event Review
         </h2>
-        {activeTab !== 'removed' && (
+        {(activeTab === 'pending' || activeTab === 'published') && (
           <div className="d-flex gap-3">
             <FormSelect
               inline
@@ -160,7 +191,12 @@ export const EventReviewPage: React.FC = () => {
         variant="tabs"
         activeKey={activeTab}
         onSelect={(key) => {
-          if (key === 'pending' || key === 'published' || key === 'removed') {
+          if (
+            key === 'events' ||
+            key === 'pending' ||
+            key === 'published' ||
+            key === 'removed'
+          ) {
             setActiveTab(key);
             if (key === 'published') {
               setFilter((current) => ({ ...current, from: null }));
@@ -175,32 +211,47 @@ export const EventReviewPage: React.FC = () => {
         className="mb-3"
       >
         <Nav.Item>
+          <Nav.Link eventKey="events">All events</Nav.Link>
+        </Nav.Item>
+        <Nav.Item>
           <Nav.Link eventKey="pending">
             Pending review
-            {loading ? (
+            {loadingStatus === 'Pending' ? (
               <Spinner animation="border" size="sm" className="ms-2" />
-            ) : (
+            ) : initializedStatuses.Pending ? (
               ` (${reviewPayloads.length})`
-            )}
+            ) : null}
           </Nav.Link>
         </Nav.Item>
         <Nav.Item>
           <Nav.Link eventKey="published">
             Published duplicates
-            {loading ? (
+            {loadingStatus === 'Published' ? (
               <Spinner animation="border" size="sm" className="ms-2" />
-            ) : (
+            ) : initializedStatuses.Published ? (
               ` (${conflictCount})`
-            )}
+            ) : null}
           </Nav.Link>
         </Nav.Item>
         <Nav.Item>
-          <Nav.Link eventKey="removed">Potentially removed</Nav.Link>
+          <Nav.Link eventKey="removed">
+            Potentially removed
+            {removedTabStatus.loading ? (
+              <Spinner animation="border" size="sm" className="ms-2" />
+            ) : removedTabStatus.initialized ? (
+              ` (${removedTabStatus.count})`
+            ) : null}
+          </Nav.Link>
         </Nav.Item>
       </Nav>
 
-      {activeTab === 'removed' ? (
-        <PotentiallyRemovedEventsTab scrapers={scrapers} />
+      {activeTab === 'events' ? (
+        <AllEventsTab />
+      ) : activeTab === 'removed' ? (
+        <PotentiallyRemovedEventsTab
+          scrapers={scrapers}
+          onStatusChange={handleRemovedTabStatusChange}
+        />
       ) : (
         <>
       <Card className={styles.reviewControls}>
@@ -252,7 +303,9 @@ export const EventReviewPage: React.FC = () => {
       </Card>
 
       <div className="d-flex flex-column gap-4">
-        {!loading && filteredReviewPayloads.length === 0 && (
+        {loadingStatus !==
+          (activeTab === 'published' ? 'Published' : 'Pending') &&
+          filteredReviewPayloads.length === 0 && (
           <div className={styles.emptyState} role="status">
             No events match the current review filters.
           </div>

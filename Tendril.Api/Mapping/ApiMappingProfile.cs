@@ -44,7 +44,8 @@ public class ApiMappingProfile : Profile
                     : DateOnly.FromDateTime(s.EndUtc.Value.DateTime)))
             .ForMember(d => d.ShowEndTime, opt => opt.MapFrom(s => s.EndPrecision == DatePrecision.Minute));
 
-        CreateMap<Category, CategoryDto>();
+        CreateMap<Category, CategoryDto>()
+            .ForCtorParam("EventCount", opt => opt.MapFrom(_ => 0));
 
         CreateMap<EventGroup, EventGroupDto>();
 

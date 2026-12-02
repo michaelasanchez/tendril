@@ -5,6 +5,7 @@ namespace Tendril.Api.Dtos;
 public record PatchEventRequest
 {
     public Guid? CategoryId { get; set; }
+    public bool ClearCategory { get; set; }
     public Guid? EventGroupId { get; set; }
     public bool ClearEventGroup { get; set; }
     public List<Guid>? TagIds { get; set; }

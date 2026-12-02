@@ -14,17 +14,23 @@ import type {
 
 interface PotentiallyRemovedEventsTabProps {
   scrapers: ScraperDefinition[];
+  onStatusChange: (
+    loading: boolean,
+    count: number,
+    initialized: boolean,
+  ) => void;
 }
 
 export const PotentiallyRemovedEventsTab: React.FC<
   PotentiallyRemovedEventsTabProps
-> = ({ scrapers }) => {
+> = ({ scrapers, onStatusChange }) => {
   const [events, setEvents] = useState<PotentiallyRemovedEvent[]>([]);
   const [updatingEventId, setUpdatingEventId] = useState<Guid | null>(null);
   const [scraperId, setScraperId] = useState('');
   const [minimumAttempts, setMinimumAttempts] = useState(1);
   const [includePastEvents, setIncludePastEvents] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [initialized, setInitialized] = useState(false);
   const [error, setError] = useState(false);
   const [actionError, setActionError] = useState(false);
   const navigate = useNavigate();
@@ -34,6 +40,7 @@ export const PotentiallyRemovedEventsTab: React.FC<
     setError(false);
     try {
       setEvents(await EventsApi.getPotentiallyRemoved(signal));
+      setInitialized(true);
     } catch (e) {
       if (!signal?.aborted) {
         console.error('Failed to load potentially removed events', e);
@@ -49,6 +56,10 @@ export const PotentiallyRemovedEventsTab: React.FC<
     loadEvents(controller.signal);
     return () => controller.abort();
   }, [loadEvents]);
+
+  useEffect(() => {
+    onStatusChange(loading, events.length, initialized);
+  }, [events.length, initialized, loading, onStatusChange]);
 
   const scraperOptions = useMemo(
     () =>

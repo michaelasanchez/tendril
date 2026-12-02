@@ -3,5 +3,7 @@
 public record CategoryDto(
     Guid Id,
     string Name,
-    string Description
+    string Description,
+    Guid? ParentId = null,
+    int EventCount = 0
 );

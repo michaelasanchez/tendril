@@ -1,4 +1,6 @@
-﻿namespace Tendril.Data.Models;
+﻿using Tendril.Core.Domain.Enums;
+
+namespace Tendril.Data.Models;
 
 public class EventFilter
 {
@@ -7,4 +9,8 @@ public class EventFilter
     public string? Title { get; set; }
     public List<Guid>? CategoryIds { get; set; }
     public List<Guid>? VenueIds { get; set; }
+    public EventStatus? Status { get; set; }
+    public Guid? ScraperId { get; set; }
+    public Guid? CategoryId { get; set; }
+    public bool Uncategorized { get; set; }
 }

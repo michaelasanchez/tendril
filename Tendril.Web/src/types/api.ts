@@ -5,6 +5,8 @@ export interface Category {
   id: Guid;
   name: string;
   description: string;
+  parentId: Guid | null;
+  eventCount: number;
 }
 
 export interface Tag {

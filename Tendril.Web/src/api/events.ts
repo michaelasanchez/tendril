@@ -1,7 +1,7 @@
 import type {
   Event,
-  EventRevisionReason,
   EventResponse,
+  EventRevisionReason,
   EventStatus,
   Guid,
   PendingEventReviewDto,
@@ -11,12 +11,23 @@ import { apiGet, apiPatch, apiPost } from './client';
 
 export interface PatchEventRequest {
   categoryId?: Guid | null;
+  clearCategory?: boolean;
   eventGroupId?: Guid;
   clearEventGroup?: boolean;
   tagIds?: Guid[];
   status?: EventStatus;
   revisionReason?: EventRevisionReason;
   requiresReview?: boolean;
+}
+
+export interface EventAdminFilter {
+  title?: string;
+  status?: EventStatus;
+  scraperId?: Guid;
+  categoryId?: Guid;
+  uncategorized?: boolean;
+  startDate?: string;
+  endDate?: string;
 }
 
 export interface PatchEventsRequest {
@@ -68,6 +79,24 @@ export const EventsApi = {
     return apiGet(`/events/${eventId}`, signal);
   },
 
+  getAll(
+    filter: EventAdminFilter = {},
+    limit = 50,
+    cursor: Guid | null = null,
+    signal?: AbortSignal,
+  ): Promise<EventResponse> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (cursor) params.append('cursor', cursor);
+    if (filter.title) params.append('title', filter.title);
+    if (filter.status) params.append('status', filter.status);
+    if (filter.scraperId) params.append('scraperId', filter.scraperId);
+    if (filter.categoryId) params.append('categoryId', filter.categoryId);
+    if (filter.uncategorized) params.append('uncategorized', 'true');
+    if (filter.startDate) params.append('startDate', filter.startDate);
+    if (filter.endDate) params.append('endDate', filter.endDate);
+    return apiGet(`/events/all?${params.toString()}`, signal);
+  },
+
   getByIds(ids: Guid[], signal?: AbortSignal): Promise<Event[]> {
     return apiGet(`/events?ids=${ids.join(',')}`, signal);
   },
@@ -116,5 +145,13 @@ export const EventsApi = {
 
   patchMany(ids: Guid[], patch: PatchEventRequest): Promise<void> {
     return apiPatch(`/events`, { ids, patch });
+  },
+
+  patchAllMatching(
+    filter: EventAdminFilter,
+    patch: PatchEventRequest,
+    expectedCount: number,
+  ): Promise<void> {
+    return apiPatch('/events/all', { filter, patch, expectedCount });
   },
 };

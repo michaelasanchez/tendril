@@ -88,10 +88,15 @@ namespace Tendril.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Name")
                         .IsUnique();
+
+                    b.HasIndex("ParentId");
 
                     b.ToTable("Category", (string)null);
                 });
@@ -868,6 +873,15 @@ namespace Tendril.Data.Migrations
                     b.Navigation("ScraperDefinition");
                 });
 
+            modelBuilder.Entity("Tendril.Core.Domain.Entities.Category", b =>
+                {
+                    b.HasOne("Tendril.Core.Domain.Entities.Category", "Parent")
+                        .WithMany("Children")
+                        .HasForeignKey("ParentId");
+
+                    b.Navigation("Parent");
+                });
+
             modelBuilder.Entity("Tendril.Core.Domain.Entities.Event", b =>
                 {
                     b.HasOne("Tendril.Core.Domain.Entities.Category", "Category")
@@ -1093,6 +1107,8 @@ namespace Tendril.Data.Migrations
 
             modelBuilder.Entity("Tendril.Core.Domain.Entities.Category", b =>
                 {
+                    b.Navigation("Children");
+
                     b.Navigation("Events");
                 });
 

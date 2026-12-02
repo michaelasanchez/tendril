@@ -15,8 +15,18 @@ public class CategoriesController(ICategoryRepository categories, IMapper mapper
     public async Task<ActionResult<IEnumerable<CategoryDto>>> GetAll(CancellationToken cancellationToken)
     {
         var list = await categories.GetAllAsync(cancellationToken);
+        var eventCounts = await categories.GetEventCountsAsync(cancellationToken);
 
-        return Ok(mapper.Map<IEnumerable<CategoryDto>>(list));
+        var categoryDtos = list.Select(category =>
+        {
+            var dto = mapper.Map<CategoryDto>(category);
+            return dto with
+            {
+                EventCount = eventCounts.GetValueOrDefault(category.Id)
+            };
+        });
+
+        return Ok(categoryDtos);
     }
 
     [HttpGet("{id:guid}")]
@@ -37,7 +47,8 @@ public class CategoriesController(ICategoryRepository categories, IMapper mapper
         {
             Id = Guid.NewGuid(),
             Name = request.Name,
-            Description = request.Description
+            Description = request.Description,
+            ParentId = request.ParentId
         };
 
         await categories.AddAsync(category, cancellationToken);
@@ -55,6 +66,7 @@ public class CategoriesController(ICategoryRepository categories, IMapper mapper
 
         category.Name = request.Name;
         category.Description = request.Description;
+        category.ParentId = request.ParentId;
 
         await categories.UpdateAsync(category, cancellationToken);
 
