@@ -31,6 +31,7 @@ public class ApiMappingProfile : Profile
         CreateMap<Event, EventDto>()
             .ForMember(d => d.CategoryId, opt => opt.MapFrom(s => s.Category!.Id))
             .ForMember(d => d.CategoryName, opt => opt.MapFrom(s => s.Category!.Name))
+            .ForMember(d => d.TagIds, opt => opt.MapFrom(s => s.EventTags.Select(x => x.TagId)))
             .ForMember(d => d.VenueName, opt => opt.MapFrom(s => s.Venue!.Name))
             .ForMember(d => d.VenueUrl, opt => opt.MapFrom(s => s.Venue!.Website))
             .ForMember(d => d.StartDateTime, opt => opt.MapFrom(s => s.StartPrecision == DatePrecision.Minute ? s.StartUtc : (DateTimeOffset?)null))

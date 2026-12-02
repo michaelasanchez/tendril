@@ -14,6 +14,7 @@ public record EventDto
 
     public Guid? CategoryId { get; set; }
     public string? CategoryName { get; set; }
+    public List<Guid> TagIds { get; set; } = [];
 
     public DateTimeOffset? StartDateTime { get; set; }
     public DateOnly? StartDate { get; set; }

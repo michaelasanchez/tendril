@@ -349,6 +349,7 @@ export interface Event {
   ticketUrl: string | null;
   categoryId: Guid | null;
   categoryName: string | null;
+  tagIds: Guid[];
   venueName: string;
   venueUrl: string;
   status: EventStatus;

@@ -25,6 +25,7 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
         var query = _context.Events
             .Include(x => x.Category)
             .Include(x => x.Venue)
+            .Include(x => x.EventTags)
             .Where(x => x.Status == EventStatus.Published)
             .AsNoTracking();
 
@@ -99,6 +100,7 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
         var query = _context.Events
             .Include(x => x.Category)
             .Include(x => x.Venue)
+            .Include(x => x.EventTags)
             .Where(x => x.Id == eventId);
 
         return await query.FirstOrDefaultAsync(ct);
@@ -109,6 +111,7 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
         var query = _context.Events
             .Include(x => x.Category)
             .Include(x => x.Venue)
+            .Include(x => x.EventTags)
             .Where(x => eventIds.Contains(x.Id));
 
         return await query.ToListAsync(ct);
@@ -119,6 +122,7 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
         var query = _context.Events
             .Include(x => x.Category)
             .Include(x => x.Venue)
+            .Include(x => x.EventTags)
             .Where(x => x.ScraperDefinitionId == id)
             .AsNoTracking();
 
@@ -143,6 +147,7 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
         return await _context.Events
             .Include(x => x.Category)
             .Include(x => x.Venue)
+            .Include(x => x.EventTags)
             .Where(x => x.Status == status)
             .AsNoTracking()
             .OrderBy(x => x.StartUtc)
@@ -162,6 +167,7 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
         var candidates = await _context.Events
             .Include(e => e.Category)
             .Include(e => e.Venue)
+            .Include(e => e.EventTags)
             .Include(e => e.Scraper)
             .Include(e => e.LastSeenAttempt)
             .AsNoTracking()
@@ -198,6 +204,7 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
         var query = _context.Events
             .Include(x => x.Category)
             .Include(x => x.Venue)
+            .Include(x => x.EventTags)
             .Where(x => x.Status == EventStatus.Published &&
                         x.StartUtc >= startWindow &&
                         x.StartUtc <= endWindow);
@@ -285,7 +292,11 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
 
     public async Task UpdateAsync(Event ev, CancellationToken ct = default)
     {
-        _context.Events.Update(ev);
+        if (_context.Entry(ev).State == EntityState.Detached)
+        {
+            _context.Events.Update(ev);
+        }
+
         await _context.SaveChangesAsync(ct);
     }
 

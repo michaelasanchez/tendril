@@ -26,12 +26,16 @@ import type {
 interface Props {
   scraperId: Guid;
   attempts: ScraperAttemptHistory[];
+  isActive: boolean;
+  onRefresh?: () => void;
   onComplete?: () => void;
 }
 
 export const RunsTab: React.FC<Props> = ({
   scraperId,
   attempts,
+  isActive,
+  onRefresh,
   onComplete,
 }) => {
   const [result, setResult] = useState<ScrapeRunResponse | null>(null);
@@ -45,11 +49,16 @@ export const RunsTab: React.FC<Props> = ({
   }, []);
 
   useEffect(() => {
-    if (!attempts.some((attempt) => attempt.status === 'Running')) return;
+    if (
+      !isActive ||
+      !attempts.some((attempt) => attempt.status === 'Running')
+    ) {
+      return;
+    }
 
-    const timerId = window.setInterval(() => onComplete?.(), 15_000);
+    const timerId = window.setInterval(() => onRefresh?.(), 15_000);
     return () => window.clearInterval(timerId);
-  }, [attempts, onComplete]);
+  }, [attempts, isActive, onRefresh]);
 
   const run = async (kind: 'actions' | 'mapping' | 'test' | 'now') => {
     setRunStart(new Date());

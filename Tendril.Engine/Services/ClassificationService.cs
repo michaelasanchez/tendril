@@ -11,7 +11,8 @@ namespace Tendril.Engine.Services;
 public class ClassificationService(TendrilDbContext context) : IClassificationService
 {
     public void ClassifyEvent(ScraperDefinition scraper, ScrapedEventRaw mappedEvent, Event targetEvent)
-    {// 1. Parse ONCE outside the loop for performance
+    {
+        // 1. Parse ONCE outside the loop for performance
         using var jsonDoc = JsonDocument.Parse(mappedEvent.RawDataJson);
 
         var rules = context.ClassificationRules
@@ -71,7 +72,6 @@ public class ClassificationService(TendrilDbContext context) : IClassificationSe
 
             if (assignment.TagId.HasValue)
             {
-                // Avoid duplicates if the tag is already there
                 if (!targetEvent.EventTags.Any(et => et.TagId == assignment.TagId.Value))
                 {
                     targetEvent.EventTags.Add(new EventTag

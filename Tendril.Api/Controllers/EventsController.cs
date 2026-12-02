@@ -11,7 +11,11 @@ namespace Tendril.Api.Controllers;
 
 [ApiController]
 [Route("events")]
-public class EventsController(IEventRepository events, IEventRevisionRepository eventRevisions, IMapper mapper) : ControllerBase
+public class EventsController(
+    IEventRepository events,
+    IEventRevisionRepository eventRevisions,
+    ITagRepository tags,
+    IMapper mapper) : ControllerBase
 {
     [HttpGet("search")]
     public async Task<ActionResult<EventResponse>> Search(
@@ -211,6 +215,18 @@ public class EventsController(IEventRepository events, IEventRevisionRepository 
 
         if (@event is not null)
         {
+            if (request.TagIds is not null)
+            {
+                var requestedTagIds = request.TagIds.Distinct().ToList();
+                var requestedTags = await tags.GetByIdsAsync(requestedTagIds, ct);
+                if (requestedTags.Count != requestedTagIds.Count)
+                {
+                    return BadRequest("One or more tag IDs are invalid.");
+                }
+
+                SetEventTags(@event, requestedTags);
+            }
+
             var previousStatus = @event.Status;
             PatchEvent(@event, request);
 
@@ -237,10 +253,26 @@ public class EventsController(IEventRepository events, IEventRevisionRepository 
         [FromBody] PatchEventsRequest request,
         CancellationToken ct)
     {
+        List<Tag>? requestedTags = null;
+        if (request.Patch.TagIds is not null)
+        {
+            var requestedTagIds = request.Patch.TagIds.Distinct().ToList();
+            requestedTags = await tags.GetByIdsAsync(requestedTagIds, ct);
+            if (requestedTags.Count != requestedTagIds.Count)
+            {
+                return BadRequest("One or more tag IDs are invalid.");
+            }
+        }
+
         var all = await events.GetByIds(request.Ids, ct);
 
         foreach (var @event in all)
         {
+            if (requestedTags is not null)
+            {
+                SetEventTags(@event, requestedTags);
+            }
+
             var previousStatus = @event.Status;
             PatchEvent(@event, request.Patch);
 
@@ -259,6 +291,19 @@ public class EventsController(IEventRepository events, IEventRevisionRepository 
         }
 
         return NoContent();
+    }
+
+    private static void SetEventTags(Event e, IEnumerable<Tag> tags)
+    {
+        e.EventTags.Clear();
+        foreach (var tag in tags)
+        {
+            e.EventTags.Add(new EventTag
+            {
+                EventId = e.Id,
+                TagId = tag.Id
+            });
+        }
     }
 
     private static void PatchEvent(Event e, PatchEventRequest request)

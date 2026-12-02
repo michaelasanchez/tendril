@@ -64,33 +64,33 @@ export const ScraperEditorPage: React.FC<ScraperEditorPage> = ({}) => {
   };
 
   /* Events */
-  const loadEvents = async () => {
+  const loadEvents = useCallback(async () => {
     if (!scraperId) return;
 
     const events = await EventsApi.getByScraperId(scraperId);
     setEvents(events);
-  };
+  }, [scraperId]);
   /* Events */
 
   /* Actions */
   const [actions, setActions] = useState<ScraperAction[]>([]);
 
-  const loadActions = async () => {
+  const loadActions = useCallback(async () => {
     if (!scraperId) return;
     const data = await ScrapersApi.getActions(scraperId);
     setActions(data);
-  };
+  }, [scraperId]);
   /* Actions */
 
   /* Attempts */
   const [attempts, setAttempts] = useState<ScraperAttemptHistory[]>([]);
 
-  const loadAttemptHistories = async () => {
+  const loadAttemptHistories = useCallback(async () => {
     if (!scraperId) return;
     const attempts =
       await ScrapersApi.getAttemptHistoriesByScraperId(scraperId);
     setAttempts(attempts);
-  };
+  }, [scraperId]);
   /* Attempts */
 
   /* Categories */
@@ -123,7 +123,18 @@ export const ScraperEditorPage: React.FC<ScraperEditorPage> = ({}) => {
       void loadAttemptHistories();
       void loadCategories(abortController.signal);
     }
-  }, [scraperId]);
+  }, [
+    scraperId,
+    loadActions,
+    loadAttemptHistories,
+    loadCategories,
+    loadEvents,
+  ]);
+
+  const handleRunComplete = useCallback(() => {
+    void loadEvents();
+    void loadAttemptHistories();
+  }, [loadAttemptHistories, loadEvents]);
 
   useEffect(() => {
     const load = async () => {
@@ -391,10 +402,9 @@ export const ScraperEditorPage: React.FC<ScraperEditorPage> = ({}) => {
             <RunsTab
               scraperId={scraperId as Guid}
               attempts={attempts}
-              onComplete={() => {
-                loadEvents();
-                loadAttemptHistories();
-              }}
+              isActive={activeTab === 'runs'}
+              onRefresh={loadAttemptHistories}
+              onComplete={handleRunComplete}
             />
           </Tab.Pane>
 

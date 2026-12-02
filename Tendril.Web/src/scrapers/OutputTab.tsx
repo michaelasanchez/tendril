@@ -1,16 +1,17 @@
 import cn from 'classnames';
 import { format, startOfDay } from 'date-fns';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Card, Form, Modal } from 'react-bootstrap';
+import { Badge, Card, Form, Modal } from 'react-bootstrap';
 import { EventGroupsApi } from '../api/eventGroups';
 import { EventsApi } from '../api/events';
+import { TagApi } from '../api/tags';
 import NoImage from '../assets/no-image.svg';
 import { SquareButton as Button, SquareButton } from '../components/button';
 import { FormCheck, FormSelect } from '../components/form';
 import { FormDropdown } from '../components/form/FormDropdown';
 import { Icon } from '../components/Icon';
 import { cardStyles, pageStyles } from '../styles';
-import type { Category, Event, EventGroup, Guid } from '../types/api';
+import type { Category, Event, EventGroup, Guid, Tag } from '../types/api';
 import styles from './Tab.module.css';
 
 interface Props {
@@ -60,6 +61,8 @@ const defaultStats = (): Stats => ({
 const today = startOfDay(new Date());
 const ungroupedFilterKey = '__ungrouped__';
 const allEventGroupsFilterKey = '__all__';
+const sameTagIds = (left: Guid[], right: Guid[]) =>
+  left.length === right.length && left.every((id) => right.includes(id));
 
 export const OutputTab: React.FC<Props> = ({
   scraperId,
@@ -83,11 +86,22 @@ export const OutputTab: React.FC<Props> = ({
     allEventGroupsFilterKey,
   );
   const [eventGroups, setEventGroups] = useState<EventGroup[]>([]);
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [eventTagDrafts, setEventTagDrafts] = useState<Record<Guid, Guid[]>>(
+    {},
+  );
+  const [savingEventTags, setSavingEventTags] = useState<Set<Guid>>(
+    () => new Set(),
+  );
   const [loadingEventGroups, setLoadingEventGroups] = useState(false);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [createGroupError, setCreateGroupError] = useState<string | null>(null);
+  const [showTagModal, setShowTagModal] = useState(false);
+  const [tagIdsToAssign, setTagIdsToAssign] = useState<Guid[]>([]);
+  const [assigningTags, setAssigningTags] = useState(false);
+  const [assignTagsError, setAssignTagsError] = useState<string | null>(null);
   const eventRowRefs = useRef(new Map<Guid, HTMLDivElement>());
 
   useEffect(() => {
@@ -138,6 +152,12 @@ export const OutputTab: React.FC<Props> = ({
     setEventGroupFilter(allEventGroupsFilterKey);
   }, [scraperId]);
 
+  useEffect(() => {
+    setEventTagDrafts(
+      Object.fromEntries(events.map((event) => [event.id, event.tagIds ?? []])),
+    );
+  }, [events]);
+
   const availableEventGroups = useMemo(() => {
     const usedGroupIds = new Set(
       events.flatMap((event) =>
@@ -167,7 +187,7 @@ export const OutputTab: React.FC<Props> = ({
       : eventGroupFilter === ungroupedFilterKey
         ? 'No group'
         : (availableEventGroups.find((group) => group.id === eventGroupFilter)
-          ?.name ?? 'Selected group');
+            ?.name ?? 'Selected group');
 
   const eventGroupFilterOptions = [
     {
@@ -212,6 +232,22 @@ export const OutputTab: React.FC<Props> = ({
 
     return () => controller.abort();
   }, [scraperId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    TagApi.getAll(controller.signal)
+      .then((result) =>
+        setTags(result.sort((a, b) => a.name.localeCompare(b.name))),
+      )
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          console.error('Failed to load tags', error);
+        }
+      });
+
+    return () => controller.abort();
+  }, []);
 
   const filteredEvents = useMemo(() => {
     let filtered: Event[] = [...events];
@@ -336,6 +372,50 @@ export const OutputTab: React.FC<Props> = ({
       setCreateGroupError('Could not create and assign the event group.');
     } finally {
       setCreatingGroup(false);
+    }
+  };
+
+  const openTagModal = () => {
+    setTagIdsToAssign([
+      ...new Set(selectedEvents.flatMap((event) => event.tagIds ?? [])),
+    ]);
+    setAssignTagsError(null);
+    setShowTagModal(true);
+  };
+
+  const assignTagsToSelection = async () => {
+    if (selectedEvents.length === 0 || assigningTags) return;
+
+    setAssigningTags(true);
+    setAssignTagsError(null);
+    try {
+      await EventsApi.patchMany(
+        selectedEvents.map((event) => event.id),
+        { tagIds: tagIdsToAssign },
+      );
+      await loadEvents();
+      setShowTagModal(false);
+    } catch (error) {
+      console.error('Failed to assign tags to selected events', error);
+      setAssignTagsError('Could not update tags for the selected events.');
+    } finally {
+      setAssigningTags(false);
+    }
+  };
+
+  const updateEventTags = async (eventId: Guid, tagIds: Guid[]) => {
+    setSavingEventTags((current) => new Set(current).add(eventId));
+    try {
+      await EventsApi.patch(eventId, { tagIds });
+      await loadEvents();
+    } catch (error) {
+      console.error('Failed to update event tags', error);
+    } finally {
+      setSavingEventTags((current) => {
+        const next = new Set(current);
+        next.delete(eventId);
+        return next;
+      });
     }
   };
 
@@ -523,6 +603,7 @@ export const OutputTab: React.FC<Props> = ({
               >
                 Create group...
               </Button>
+              <Button onClick={openTagModal}>Set tags...</Button>
               {selectedEvents.some((event) => event.status !== 'Published') && (
                 <Button
                   onClick={() => void applyBulkPatch({ status: 'Published' })}
@@ -544,12 +625,12 @@ export const OutputTab: React.FC<Props> = ({
               {selectedEvents.some(
                 (event) => event.status !== 'Suppressed',
               ) && (
-                  <Button
-                    onClick={() => void applyBulkPatch({ status: 'Suppressed' })}
-                  >
-                    Archive selected
-                  </Button>
-                )}
+                <Button
+                  onClick={() => void applyBulkPatch({ status: 'Suppressed' })}
+                >
+                  Archive selected
+                </Button>
+              )}
               <Button
                 onClick={() =>
                   void applyBulkPatch({
@@ -618,7 +699,7 @@ export const OutputTab: React.FC<Props> = ({
               tabIndex={-1}
               onChange={() => toggleEventSelection(e.id)}
             />
-            <div style={{ 'flexGrow': 1}}>
+            <div style={{ flexGrow: 1 }}>
               <Card
                 className={
                   selectedIds.has(e.id) ? styles.SelectedEvent : undefined
@@ -633,7 +714,9 @@ export const OutputTab: React.FC<Props> = ({
                     : e.status === 'Pending'
                       ? '2px dashed orange'
                       : undefined,
-                  boxShadow: e.requiresReview ? '0 0 10px #c96f6f88' : undefined,
+                  boxShadow: e.requiresReview
+                    ? '0 0 10px #c96f6f88'
+                    : undefined,
                 }}
               >
                 {
@@ -655,8 +738,26 @@ export const OutputTab: React.FC<Props> = ({
                 >
                   <div>
                     <h3>{e.title}</h3>
+                    <div className="d-flex flex-wrap align-items-center gap-1 mb-2">
+                      {e.tagIds?.length > 0 && (
+                        <>
+                          <span className="small fw-semibold me-1">Tags:</span>{' '}
+                          {e.tagIds.map((tagId) => {
+                            const tag = tags.find((item) => item.id === tagId);
+                            return (
+                              <Badge key={tagId} bg="primary">
+                                {tag?.name ?? 'Unknown tag'}
+                              </Badge>
+                            );
+                          })}
+                        </>
+                      )}
+                    </div>
                     <p
-                      className={cn(styles.Clamp, !e.description && styles.Muted)}
+                      className={cn(
+                        styles.Clamp,
+                        !e.description && styles.Muted,
+                      )}
                     >
                       {e.description ?? 'No description available'}
                     </p>
@@ -692,10 +793,14 @@ export const OutputTab: React.FC<Props> = ({
                   </div>
                 </Card.Body>
               </Card>
-              {e.scrapedAtUtc
-                ?
-                <small><span className="text-muted">Scraped:</span> {`${format(new Date(e.scrapedAtUtc), 'MM-dd-yy hh:mm aa')}`}</small>
-                : ''}
+              {e.scrapedAtUtc ? (
+                <small>
+                  <span className="text-muted">Scraped:</span>{' '}
+                  {`${format(new Date(e.scrapedAtUtc), 'MM-dd-yy hh:mm aa')}`}
+                </small>
+              ) : (
+                ''
+              )}
             </div>
             <div style={{ minWidth: '120px', width: '120px' }}>
               <FormSelect
@@ -730,6 +835,45 @@ export const OutputTab: React.FC<Props> = ({
                 ]}
                 onChange={(value) => void updateEventGroup(e.id, value)}
               />
+              <Form.Group className="mt-2">
+                <Form.Label>Tags</Form.Label>
+                <Form.Select
+                  multiple
+                  aria-label={`Tags for ${e.title}`}
+                  value={eventTagDrafts[e.id] ?? e.tagIds ?? []}
+                  disabled={tags.length === 0}
+                  onChange={(event) => {
+                    const selectedTagIds = Array.from(
+                      event.currentTarget.selectedOptions,
+                      (option) => option.value,
+                    );
+                    setEventTagDrafts((current) => ({
+                      ...current,
+                      [e.id]: selectedTagIds,
+                    }));
+                  }}
+                >
+                  {tags.map((tag) => (
+                    <option key={tag.id} value={tag.id}>
+                      {tag.name}
+                    </option>
+                  ))}
+                </Form.Select>
+                {!sameTagIds(
+                  eventTagDrafts[e.id] ?? e.tagIds ?? [],
+                  e.tagIds ?? [],
+                ) && (
+                  <Button
+                    className="mt-1"
+                    disabled={savingEventTags.has(e.id)}
+                    onClick={() =>
+                      void updateEventTags(e.id, eventTagDrafts[e.id] ?? [])
+                    }
+                  >
+                    {savingEventTags.has(e.id) ? 'Saving...' : 'Save tags'}
+                  </Button>
+                )}
+              </Form.Group>
             </div>
             <div className={styles.ActionContainer}>
               <Button
@@ -767,7 +911,62 @@ export const OutputTab: React.FC<Props> = ({
           </div>
           // <EventCard key={e.id} event={e} />
         ))}
-      </div >
+      </div>
+      <Modal
+        show={showTagModal}
+        centered
+        onHide={() => {
+          if (!assigningTags) setShowTagModal(false);
+        }}
+      >
+        <Modal.Header closeButton={!assigningTags}>
+          <Modal.Title>Set tags for selected events</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          {tags.length === 0 ? (
+            <div className="text-muted">No tags are available.</div>
+          ) : (
+            tags.map((tag) => (
+              <Form.Check
+                key={tag.id}
+                label={tag.name}
+                checked={tagIdsToAssign.includes(tag.id)}
+                onChange={(event) =>
+                  setTagIdsToAssign((current) =>
+                    event.target.checked
+                      ? [...current, tag.id]
+                      : current.filter((id) => id !== tag.id),
+                  )
+                }
+              />
+            ))
+          )}
+          {assignTagsError && (
+            <div className="text-danger mt-2" role="alert">
+              {assignTagsError}
+            </div>
+          )}
+          <div className="text-muted mt-2">
+            These tags will replace the current tags on {selectedEvents.length}{' '}
+            selected event{selectedEvents.length === 1 ? '' : 's'}.
+          </div>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button
+            disabled={assigningTags}
+            onClick={() => setShowTagModal(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={assigningTags}
+            onClick={() => void assignTagsToSelection()}
+          >
+            {assigningTags ? 'Saving...' : 'Apply tags'}
+          </Button>
+        </Modal.Footer>
+      </Modal>
       <Modal
         show={showCreateGroup}
         centered

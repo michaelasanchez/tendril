@@ -19,6 +19,13 @@ public class TagRepository(TendrilDbContext db) : ITagRepository
             .FirstOrDefaultAsync(v => v.Id == id, cancellationToken);
     }
 
+    public async Task<List<Tag>> GetByIdsAsync(List<Guid> ids, CancellationToken cancellationToken = default)
+    {
+        return await db.Tags
+            .Where(tag => ids.Contains(tag.Id))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task AddAsync(Tag tag, CancellationToken cancellationToken = default)
     {
         db.Tags.Add(tag);

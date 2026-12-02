@@ -13,6 +13,7 @@ export interface PatchEventRequest {
   categoryId?: Guid | null;
   eventGroupId?: Guid;
   clearEventGroup?: boolean;
+  tagIds?: Guid[];
   status?: EventStatus;
   revisionReason?: EventRevisionReason;
   requiresReview?: boolean;
