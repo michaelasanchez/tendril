@@ -1,7 +1,7 @@
 ﻿using Tendril.Core.Domain;
 using Tendril.Core.Domain.Entities;
 using Tendril.Core.Domain.Enums;
-using Tendril.Data.Models;
+using Tendril.Core.Domain.Filters;
 
 namespace Tendril.Core.Interfaces.Repositories;
 

@@ -40,7 +40,8 @@ public sealed class AttemptHistoryController(IAttemptHistoryRepository query) : 
                 {
                     TimestampUtc = x.TimestampUtc,
                     Level = x.Level,
-                    Message = x.Message
+                    Message = x.Message,
+                    StackTrace = x.StackTrace ?? string.Empty
                 })
                 .ToList()
         });
@@ -111,7 +112,8 @@ public sealed class AttemptHistoryController(IAttemptHistoryRepository query) : 
                 {
                     TimestampUtc = x.TimestampUtc,
                     Level = x.Level,
-                    Message = x.Message
+                    Message = x.Message,
+                    StackTrace = x.StackTrace ?? string.Empty
                 })
                 .ToList()
         });

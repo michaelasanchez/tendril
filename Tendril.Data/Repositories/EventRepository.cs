@@ -2,8 +2,8 @@
 using Tendril.Core.Domain;
 using Tendril.Core.Domain.Entities;
 using Tendril.Core.Domain.Enums;
+using Tendril.Core.Domain.Filters;
 using Tendril.Core.Interfaces.Repositories;
-using Tendril.Data.Models;
 
 namespace Tendril.Data.Repositories;
 
@@ -113,6 +113,7 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
         CancellationToken ct = default)
     {
         var query = ApplyAdminFilter(_context.Events
+            .Include(x => x.Scraper)
             .Include(x => x.Category)
             .Include(x => x.Venue)
             .Include(x => x.EventTags)
@@ -162,6 +163,7 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
         CancellationToken ct = default)
     {
         return await ApplyAdminFilter(_context.Events
+                .Include(x => x.Scraper)
                 .Include(x => x.Category)
                 .Include(x => x.Venue)
                 .Include(x => x.EventTags), filter)
@@ -410,10 +412,10 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
         await _context.SaveChangesAsync(ct);
     }
 
-    public Task<Event?> Find(Event mappedEvent, CancellationToken ct = default)
+    public async Task<Event?> Find(Event mappedEvent, CancellationToken ct = default)
     {
-        return _context.Events
-            .SingleOrDefaultAsync(x =>
+        var query = _context.Events
+            .Where(x =>
                 x.ScraperDefinitionId == mappedEvent.ScraperDefinitionId &&
                 (
                     x.Title == mappedEvent.Title ||
@@ -424,6 +426,8 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
                     (x.StartPrecision == DatePrecision.Day || mappedEvent.StartPrecision == DatePrecision.Day)
                         ? x.StartUtc.Date == mappedEvent.StartUtc.Date
                         : x.StartUtc == mappedEvent.StartUtc) &&
-                x.Status != EventStatus.Suppressed, ct);
+                x.Status != EventStatus.Suppressed);
+
+        return await query.SingleOrDefaultAsync(ct);
     }
 }

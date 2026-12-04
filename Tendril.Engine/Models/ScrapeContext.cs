@@ -13,14 +13,15 @@ public class ScrapeContext
     public ScrapeYieldItem? ParentItem { get; set; }
     public List<ScraperAttemptLogEntry> LogEntries { get; } = [];
 
-    public void AddLog(ScraperAttemptLogLevel level, string message)
+    public void AddLog(ScraperAttemptLogLevel level, string message, string? stackTrace = null)
     {
         LogEntries.Add(new ScraperAttemptLogEntry
         {
             Id = Guid.NewGuid(),
             TimestampUtc = DateTimeOffset.UtcNow,
             Level = level,
-            Message = message
+            Message = message,
+            StackTrace = stackTrace
         });
     }
 

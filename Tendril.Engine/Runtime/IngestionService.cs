@@ -92,26 +92,11 @@ public class IngestionService(
                         scraper,
                         attempt.Id,
                         rawEntity,
-                        yearTracker.CurrentYear);
+                        yearTracker);
 
                     if (mappedEvent is not null)
                     {
                         mapped++;
-
-                        if (mappedEvent.StartUtc != default)
-                        {
-                            int assignedYear = yearTracker.ProcessMonth(mappedEvent.StartUtc.Month);
-
-                            if (scraper.UseYearTracking && assignedYear != mappedEvent.StartUtc.Year)
-                            {
-                                // If the tracker bumped the year, update the event objects
-                                int diff = assignedYear - mappedEvent.StartUtc.Year;
-                                mappedEvent.StartUtc = mappedEvent.StartUtc.AddYears(diff);
-
-                                if (mappedEvent.EndUtc is not null && mappedEvent.EndUtc != default)
-                                    mappedEvent.EndUtc = mappedEvent.EndUtc.Value.AddYears(diff);
-                            }
-                        }
 
                         if (scraper.RequiresReview)
                         {
@@ -139,7 +124,8 @@ public class IngestionService(
 
                     logger.LogError(ex, "Error mapping event");
                     context.AddLog(ScraperAttemptLogLevel.Warning,
-                        $"Failed to map scraped raw event '{rawEntity.Id}': {ex.Message}");
+                        $"Failed to map scraped raw event '{rawEntity.Id}': {ex.Message}",
+                        ex.StackTrace);
                 }
             }
 
@@ -257,11 +243,30 @@ public class IngestionService(
         ScraperDefinition scraper,
         Guid attemptId,
         ScrapedEventRaw rawEvent,
-        int trackedYear)
+        YearTracker yearTracker)
     {
-        var mappedEvent = mapper.MapEvent(scraper, rawEvent, scraper.UseYearTracking ? trackedYear : null);
+        var mappedEvent = mapper.MapEvent(
+            scraper,
+            rawEvent,
+            scraper.UseYearTracking ? yearTracker.CurrentYear : null);
 
         mappedEvent.LastSeenAttemptId = attemptId;
+
+        // Assign the year before matching or persisting. Otherwise Find compares the
+        // scraper's provisional year against the corrected year stored in the database.
+        if (mappedEvent.StartUtc != default)
+        {
+            int assignedYear = yearTracker.ProcessMonth(mappedEvent.StartUtc.Month);
+
+            if (scraper.UseYearTracking && assignedYear != mappedEvent.StartUtc.Year)
+            {
+                int diff = assignedYear - mappedEvent.StartUtc.Year;
+                mappedEvent.StartUtc = mappedEvent.StartUtc.AddYears(diff);
+
+                if (mappedEvent.EndUtc is not null && mappedEvent.EndUtc != default)
+                    mappedEvent.EndUtc = mappedEvent.EndUtc.Value.AddYears(diff);
+            }
+        }
 
         if (mappedEvent.StartUtc == default)
         {

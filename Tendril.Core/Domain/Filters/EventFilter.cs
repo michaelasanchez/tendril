@@ -1,6 +1,6 @@
 ﻿using Tendril.Core.Domain.Enums;
 
-namespace Tendril.Data.Models;
+namespace Tendril.Core.Domain.Filters;
 
 public class EventFilter
 {

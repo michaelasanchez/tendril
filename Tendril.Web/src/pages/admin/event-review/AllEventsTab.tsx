@@ -2,13 +2,17 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Form, Modal, Spinner } from 'react-bootstrap';
 import { CategoriesApi } from '../../../api/categories';
 import { EventGroupsApi } from '../../../api/eventGroups';
-import { EventsApi, type EventAdminFilter, type PatchEventRequest } from '../../../api/events';
+import {
+  EventsApi,
+  type EventAdminFilter,
+  type PatchEventRequest,
+} from '../../../api/events';
 import { ScrapersApi } from '../../../api/scrapers';
 import { TagApi } from '../../../api/tags';
 import { EventViewer } from '../../../events/EventViewer';
 import type {
+  AdminEvent,
   Category,
-  Event,
   EventGroup,
   EventStatus,
   Guid,
@@ -22,7 +26,7 @@ const hasFilters = (filter: EventAdminFilter) =>
   Object.values(filter).some((value) => value !== undefined && value !== '');
 
 export const AllEventsTab: React.FC = () => {
-  const [events, setEvents] = useState<Event[]>([]);
+  const [events, setEvents] = useState<AdminEvent[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [eventGroups, setEventGroups] = useState<EventGroup[]>([]);
   const [scrapers, setScrapers] = useState<ScraperDefinition[]>([]);
@@ -45,8 +49,10 @@ export const AllEventsTab: React.FC = () => {
     setError(false);
     try {
       const currentCursors = loadedCursors.current;
-      const pages: Event[][] = [];
-      let pageResponse = null as Awaited<ReturnType<typeof EventsApi.getAll>> | null;
+      const pages: AdminEvent[][] = [];
+      let pageResponse = null as Awaited<
+        ReturnType<typeof EventsApi.getAll>
+      > | null;
 
       for (const cursor of currentCursors) {
         pageResponse = await EventsApi.getAll(
@@ -83,17 +89,19 @@ export const AllEventsTab: React.FC = () => {
       ScrapersApi.getAll(controller.signal),
       TagApi.getAll(controller.signal),
     ])
-      .then(([eventData, categoryData, eventGroupData, scraperData, tagData]) => {
-        setEvents(eventData.items);
-        setHasNextPage(eventData.hasNextPage);
-        setNextCursor(eventData.nextCursor);
-        setTotalCount(eventData.totalCount);
-        loadedCursors.current = [null];
-        setCategories(categoryData);
-        setEventGroups(eventGroupData);
-        setScrapers(scraperData);
-        setTags(tagData.sort((a, b) => a.name.localeCompare(b.name)));
-      })
+      .then(
+        ([eventData, categoryData, eventGroupData, scraperData, tagData]) => {
+          setEvents(eventData.items);
+          setHasNextPage(eventData.hasNextPage);
+          setNextCursor(eventData.nextCursor);
+          setTotalCount(eventData.totalCount);
+          loadedCursors.current = [null];
+          setCategories(categoryData);
+          setEventGroups(eventGroupData);
+          setScrapers(scraperData);
+          setTags(tagData.sort((a, b) => a.name.localeCompare(b.name)));
+        },
+      )
       .catch((loadError: unknown) => {
         if (!controller.signal.aborted) {
           console.error('Failed to load event viewer data', loadError);
@@ -143,11 +151,7 @@ export const AllEventsTab: React.FC = () => {
     setLoadingMore(true);
     setError(false);
     try {
-      const page = await EventsApi.getAll(
-        appliedFilter,
-        pageSize,
-        nextCursor,
-      );
+      const page = await EventsApi.getAll(appliedFilter, pageSize, nextCursor);
       setEvents((current) => [...current, ...page.items]);
       loadedCursors.current = [...loadedCursors.current, nextCursor];
       setHasNextPage(page.hasNextPage);
@@ -274,7 +278,8 @@ export const AllEventsTab: React.FC = () => {
               const value = event.target.value;
               setDraftFilter((current) => ({
                 ...current,
-                categoryId: value && value !== '__uncategorized__' ? value : undefined,
+                categoryId:
+                  value && value !== '__uncategorized__' ? value : undefined,
                 uncategorized: value === '__uncategorized__' || undefined,
               }));
             }}
@@ -289,7 +294,9 @@ export const AllEventsTab: React.FC = () => {
           </Form.Select>
         </Form.Group>
         <Form.Group>
-          <Form.Label htmlFor="all-events-start-date">Start date from</Form.Label>
+          <Form.Label htmlFor="all-events-start-date">
+            Start date from
+          </Form.Label>
           <Form.Control
             id="all-events-start-date"
             type="date"

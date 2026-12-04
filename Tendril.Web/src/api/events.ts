@@ -1,4 +1,5 @@
 import type {
+    AdminEventResponse,
   Event,
   EventResponse,
   EventRevisionReason,
@@ -84,7 +85,7 @@ export const EventsApi = {
     limit = 50,
     cursor: Guid | null = null,
     signal?: AbortSignal,
-  ): Promise<EventResponse> {
+  ): Promise<AdminEventResponse> {
     const params = new URLSearchParams({ limit: String(limit) });
     if (cursor) params.append('cursor', cursor);
     if (filter.title) params.append('title', filter.title);

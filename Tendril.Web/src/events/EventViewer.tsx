@@ -5,9 +5,16 @@ import { Badge, Card, Form } from 'react-bootstrap';
 import { EventsApi } from '../api/events';
 import NoImage from '../assets/no-image.svg';
 import { SquareButton as Button, SquareButton } from '../components/button';
-import { FormSelect } from '../components/form';
+import { FormInputSelect, FormSelect } from '../components/form';
 import { Icon } from '../components/Icon';
-import type { Category, Event, EventGroup, Guid, Tag } from '../types/api';
+import type {
+  AdminEvent,
+  Category,
+  Event,
+  EventGroup,
+  Guid,
+  Tag,
+} from '../types/api';
 import styles from './EventViewer.module.css';
 
 interface Props {
@@ -154,8 +161,8 @@ export const EventViewer: React.FC<Props> = ({
                     : eventItem.status === 'Pending'
                       ? '2px dashed orange'
                       : eventItem.status === 'Suppressed'
-                      ? '2px dashed darkred'
-                      : undefined,
+                        ? '2px dashed darkred'
+                        : undefined,
                   boxShadow: eventItem.requiresReview
                     ? '0 0 10px #c96f6f88'
                     : undefined,
@@ -244,23 +251,33 @@ export const EventViewer: React.FC<Props> = ({
                 </Card.Body>
               </Card>
               {eventItem.scrapedAtUtc && (
-                <small>
-                  <span className="text-muted">Scraped:</span>{' '}
-                  {format(
-                    new Date(eventItem.scrapedAtUtc),
-                    'MM-dd-yy hh:mm aa',
+                <div>
+                  {(eventItem as AdminEvent).scraperName && (
+                    <small>{(eventItem as AdminEvent).scraperName}</small>
                   )}
-                </small>
+                  <div>
+                    <small>
+                      <span className="text-muted">Scraped:</span>{' '}
+                      {format(
+                        new Date(eventItem.scrapedAtUtc),
+                        'MM-dd-yy hh:mm aa',
+                      )}
+                    </small>
+                  </div>
+                </div>
               )}
             </div>
-            <div style={{ minWidth: '120px', width: '120px' }}>
-              <FormSelect
+            <div style={{ minWidth: '140px', width: '140px' }}>
+              <FormInputSelect
                 label="Category"
-                value={eventItem.categoryId ?? ''}
+                value={
+                  categories.find((c) => c.id == eventItem.categoryId)?.name ??
+                  ''
+                }
                 options={[
                   { value: '', label: 'None' },
                   ...categories.map((category) => ({
-                    value: category.id,
+                    value: category.name,
                     label: category.name,
                   })),
                 ]}
@@ -283,18 +300,14 @@ export const EventViewer: React.FC<Props> = ({
                     label: group.name ?? '(Unnamed series)',
                   })),
                 ]}
-                onChange={(value) =>
-                  void updateEventGroup(eventItem.id, value)
-                }
+                onChange={(value) => void updateEventGroup(eventItem.id, value)}
               />
               <Form.Group className="mt-2">
                 <Form.Label>Tags</Form.Label>
                 <Form.Select
                   multiple
                   aria-label={`Tags for ${eventItem.title}`}
-                  value={
-                    eventTagDrafts[eventItem.id] ?? eventItem.tagIds ?? []
-                  }
+                  value={eventTagDrafts[eventItem.id] ?? eventItem.tagIds ?? []}
                   disabled={tags.length === 0}
                   onChange={(changeEvent) => {
                     const selectedTagIds = Array.from(
@@ -327,7 +340,9 @@ export const EventViewer: React.FC<Props> = ({
                       )
                     }
                   >
-                    {savingEventTags.has(eventItem.id) ? 'Saving...' : 'Save tags'}
+                    {savingEventTags.has(eventItem.id)
+                      ? 'Saving...'
+                      : 'Save tags'}
                   </Button>
                 )}
               </Form.Group>
@@ -343,7 +358,9 @@ export const EventViewer: React.FC<Props> = ({
                 }
               >
                 <Icon
-                  name={eventItem.status === 'Pending' ? 'publish' : 'unpublish'}
+                  name={
+                    eventItem.status === 'Pending' ? 'publish' : 'unpublish'
+                  }
                 />
               </Button>
               <Button

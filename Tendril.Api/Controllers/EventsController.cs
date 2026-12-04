@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 using Tendril.Api.Dtos;
 using Tendril.Core.Domain.Entities;
 using Tendril.Core.Domain.Enums;
+using Tendril.Core.Domain.Filters;
 using Tendril.Core.Interfaces.Repositories;
-using Tendril.Data.Models;
 
 namespace Tendril.Api.Controllers;
 
@@ -58,7 +58,7 @@ public class EventsController(
 
     [HttpGet("all")]
     [Authorize]
-    public async Task<ActionResult<EventResponse>> GetAll(
+    public async Task<ActionResult<AdminEventResponse>> GetAll(
         [FromQuery] string? title,
         [FromQuery] EventStatus? status,
         [FromQuery] Guid? scraperId,
@@ -80,11 +80,12 @@ public class EventsController(
             StartDate = startDate,
             EndDate = endDate
         };
+
         var result = await events.GetAll(filter, limit, cursor, cancellationToken);
 
-        return Ok(new EventResponse
+        return Ok(new AdminEventResponse
         {
-            Items = mapper.Map<List<EventDto>>(result.Items),
+            Items = mapper.Map<List<AdminEventDto>>(result.Items),
             CategoryIds = [.. result.Items
                 .Where(x => x.CategoryId is not null)
                 .Select(x => x.CategoryId!.Value)

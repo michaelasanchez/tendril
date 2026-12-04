@@ -196,6 +196,7 @@ export interface AttemptLogEntry {
   timestampUtc: string;
   level: string;
   message: string;
+  stackTrace: string;
 }
 
 export type AttemptStatus =
@@ -325,6 +326,11 @@ export interface EventResponse extends PagedResponse<Event> {
   venueIds: Guid[];
 }
 
+export interface AdminEventResponse extends PagedResponse<AdminEvent> {
+  categoryIds: Guid[];
+  venueIds: Guid[];
+}
+
 export type EventStatus = 'Pending' | 'Published' | 'Suppressed';
 
 export interface EventGroup {
@@ -359,6 +365,11 @@ export interface Event {
   scrapedAtUtc: string;
   updatedAtUtc: string;
   reviewRequiredAtUtc: string;
+}
+
+export interface AdminEvent extends Event {
+  scraperId: Guid | null;
+  scraperName: string | null;
 }
 
 export interface PendingEventReviewDto {
