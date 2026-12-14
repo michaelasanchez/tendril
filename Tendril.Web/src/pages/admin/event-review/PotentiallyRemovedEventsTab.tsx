@@ -1,5 +1,5 @@
 import { format, startOfDay } from 'date-fns';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Form, Spinner, Table } from 'react-bootstrap';
 import { useNavigate } from 'react-router';
 import { EventsApi } from '../../../api/events';
@@ -14,6 +14,11 @@ import type {
 
 interface PotentiallyRemovedEventsTabProps {
   scrapers: ScraperDefinition[];
+  sharedFilter: {
+    scraperId: Guid | null;
+    startDate: string | null;
+    endDate: string | null;
+  };
   onStatusChange: (
     loading: boolean,
     count: number,
@@ -23,12 +28,10 @@ interface PotentiallyRemovedEventsTabProps {
 
 export const PotentiallyRemovedEventsTab: React.FC<
   PotentiallyRemovedEventsTabProps
-> = ({ scrapers, onStatusChange }) => {
+> = ({ scrapers, sharedFilter, onStatusChange }) => {
   const [events, setEvents] = useState<PotentiallyRemovedEvent[]>([]);
   const [updatingEventId, setUpdatingEventId] = useState<Guid | null>(null);
-  const [scraperId, setScraperId] = useState('');
   const [minimumAttempts, setMinimumAttempts] = useState(1);
-  const [includePastEvents, setIncludePastEvents] = useState(false);
   const [loading, setLoading] = useState(true);
   const [initialized, setInitialized] = useState(false);
   const [error, setError] = useState(false);
@@ -57,31 +60,23 @@ export const PotentiallyRemovedEventsTab: React.FC<
     return () => controller.abort();
   }, [loadEvents]);
 
-  useEffect(() => {
-    onStatusChange(loading, events.length, initialized);
-  }, [events.length, initialized, loading, onStatusChange]);
-
-  const scraperOptions = useMemo(
-    () =>
-      [
-        ...new Map(
-          events.map((item) => [item.scraperId, item.scraperName]),
-        ).entries(),
-      ].sort((a, b) => a[1].localeCompare(b[1])),
-    [events],
-  );
-
   const filteredEvents = events.filter((item) => {
     const eventDate = item.event.startDateTime ?? item.event.startDate;
-    const isUpcoming =
-      !!eventDate && startOfDay(new Date(eventDate)) >= startOfDay(new Date());
+    const start = eventDate ? startOfDay(new Date(eventDate)) : null;
 
     return (
-      (includePastEvents || isUpcoming) &&
-      (!scraperId || item.scraperId === scraperId) &&
+      (!sharedFilter.startDate ||
+        (start !== null && start >= startOfDay(new Date(sharedFilter.startDate)))) &&
+      (!sharedFilter.endDate ||
+        (start !== null && start <= startOfDay(new Date(sharedFilter.endDate)))) &&
+      (!sharedFilter.scraperId || item.scraperId === sharedFilter.scraperId) &&
       item.attemptsSinceSeen >= minimumAttempts
     );
   });
+
+  useEffect(() => {
+    onStatusChange(loading, filteredEvents.length, initialized);
+  }, [filteredEvents.length, initialized, loading, onStatusChange]);
 
   const archiveEvent = async (
     eventId: Guid,
@@ -114,28 +109,6 @@ export const PotentiallyRemovedEventsTab: React.FC<
           not automatically changed or removed.
         </p>
         <div className="d-flex flex-wrap align-items-end gap-3">
-          <Form.Check
-            id="removed-event-include-past"
-            type="switch"
-            label="Include past events"
-            checked={includePastEvents}
-            onChange={(e) => setIncludePastEvents(e.target.checked)}
-          />
-          <Form.Group>
-            <Form.Label htmlFor="removed-event-scraper">Scraper</Form.Label>
-            <Form.Select
-              id="removed-event-scraper"
-              value={scraperId}
-              onChange={(e) => setScraperId(e.target.value)}
-            >
-              <option value="">All scrapers</option>
-              {scraperOptions.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </Form.Select>
-          </Form.Group>
           <Form.Group>
             <Form.Label htmlFor="removed-event-min-attempts">
               Minimum missed attempts

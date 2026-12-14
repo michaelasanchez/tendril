@@ -248,14 +248,36 @@ public class EventRepository(TendrilDbContext _context) : IEventRepository
             .ToListAsync(ct);
     }
 
-    public async Task<List<Event>> GetByStatus(EventStatus status, CancellationToken ct = default)
+    public async Task<List<Event>> GetByStatus(
+        EventStatus status,
+        DateTimeOffset? startDate,
+        DateTimeOffset? endDate,
+        Guid? scraperId,
+        CancellationToken ct = default)
     {
-        return await _context.Events
+        var query = _context.Events
             .Include(x => x.Category)
             .Include(x => x.Venue)
             .Include(x => x.EventTags)
             .Where(x => x.Status == status)
-            .AsNoTracking()
+            .AsNoTracking();
+
+        if (startDate.HasValue)
+        {
+            query = query.Where(x => x.StartUtc.Date >= startDate.Value.Date);
+        }
+
+        if (endDate.HasValue)
+        {
+            query = query.Where(x => x.StartUtc.Date <= endDate.Value.Date);
+        }
+
+        if (scraperId.HasValue)
+        {
+            query = query.Where(x => x.ScraperDefinitionId == scraperId.Value);
+        }
+
+        return await query
             .OrderBy(x => x.StartUtc)
             .ThenBy(x => x.ScrapedAtUtc)
             .ToListAsync(ct);

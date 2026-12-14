@@ -7,7 +7,6 @@ import {
   type EventAdminFilter,
   type PatchEventRequest,
 } from '../../../api/events';
-import { ScrapersApi } from '../../../api/scrapers';
 import { TagApi } from '../../../api/tags';
 import { EventViewer } from '../../../events/EventViewer';
 import type {
@@ -16,20 +15,26 @@ import type {
   EventGroup,
   EventStatus,
   Guid,
-  ScraperDefinition,
   Tag,
 } from '../../../types/api';
 
 const pageSize = 50;
 
+interface SharedEventFilter {
+  scraperId: Guid | null;
+  startDate: string | null;
+  endDate: string | null;
+}
+
 const hasFilters = (filter: EventAdminFilter) =>
   Object.values(filter).some((value) => value !== undefined && value !== '');
 
-export const AllEventsTab: React.FC = () => {
+export const AllEventsTab: React.FC<{ sharedFilter: SharedEventFilter }> = ({
+  sharedFilter,
+}) => {
   const [events, setEvents] = useState<AdminEvent[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [eventGroups, setEventGroups] = useState<EventGroup[]>([]);
-  const [scrapers, setScrapers] = useState<ScraperDefinition[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -37,13 +42,21 @@ export const AllEventsTab: React.FC = () => {
   const [hasNextPage, setHasNextPage] = useState(false);
   const [nextCursor, setNextCursor] = useState<Guid | null>(null);
   const [totalCount, setTotalCount] = useState(0);
-  const [draftFilter, setDraftFilter] = useState<EventAdminFilter>({});
-  const [appliedFilter, setAppliedFilter] = useState<EventAdminFilter>({});
+  const sharedAdminFilter: EventAdminFilter = {
+    scraperId: sharedFilter.scraperId ?? undefined,
+    startDate: sharedFilter.startDate ?? undefined,
+    endDate: sharedFilter.endDate ?? undefined,
+  };
+  const [draftFilter, setDraftFilter] = useState<EventAdminFilter>(sharedAdminFilter);
+  const [appliedFilter, setAppliedFilter] = useState<EventAdminFilter>(sharedAdminFilter);
   const [bulkAction, setBulkAction] = useState('');
   const [showBulkConfirmation, setShowBulkConfirmation] = useState(false);
   const [applyingBulkAction, setApplyingBulkAction] = useState(false);
   const loadedCursors = useRef<(Guid | null)[]>([null]);
-  const appliedFilterRef = useRef<EventAdminFilter>({});
+  const appliedFilterRef = useRef<EventAdminFilter>(sharedAdminFilter);
+  const draftFilterRef = useRef<EventAdminFilter>(sharedAdminFilter);
+  const sharedFilterKey = `${sharedFilter.scraperId ?? ''}|${sharedFilter.startDate ?? ''}|${sharedFilter.endDate ?? ''}`;
+  const appliedSharedFilterKey = useRef(sharedFilterKey);
 
   const loadEvents = useCallback(async () => {
     setError(false);
@@ -83,14 +96,13 @@ export const AllEventsTab: React.FC = () => {
     setError(false);
 
     Promise.all([
-      EventsApi.getAll({}, pageSize, null, controller.signal),
+      EventsApi.getAll(sharedAdminFilter, pageSize, null, controller.signal),
       CategoriesApi.getAll(controller.signal),
       EventGroupsApi.getAll(controller.signal),
-      ScrapersApi.getAll(controller.signal),
       TagApi.getAll(controller.signal),
     ])
       .then(
-        ([eventData, categoryData, eventGroupData, scraperData, tagData]) => {
+        ([eventData, categoryData, eventGroupData, tagData]) => {
           setEvents(eventData.items);
           setHasNextPage(eventData.hasNextPage);
           setNextCursor(eventData.nextCursor);
@@ -98,7 +110,6 @@ export const AllEventsTab: React.FC = () => {
           loadedCursors.current = [null];
           setCategories(categoryData);
           setEventGroups(eventGroupData);
-          setScrapers(scraperData);
           setTags(tagData.sort((a, b) => a.name.localeCompare(b.name)));
         },
       )
@@ -115,15 +126,18 @@ export const AllEventsTab: React.FC = () => {
     return () => controller.abort();
   }, []);
 
-  const applyFilter = async () => {
+  const applyFilter = useCallback(async () => {
+    const mergedFilter = { ...draftFilterRef.current, ...sharedAdminFilter };
     const normalizedFilter = Object.fromEntries(
-      Object.entries(draftFilter).filter(
+      Object.entries(mergedFilter).filter(
         ([, value]) => value !== undefined && value !== '',
       ),
     ) as EventAdminFilter;
     appliedFilterRef.current = normalizedFilter;
     loadedCursors.current = [null];
     setAppliedFilter(normalizedFilter);
+    draftFilterRef.current = { ...draftFilterRef.current, ...sharedAdminFilter };
+    setDraftFilter(draftFilterRef.current);
     setBulkAction('');
     setShowBulkConfirmation(false);
     setLoading(true);
@@ -143,7 +157,13 @@ export const AllEventsTab: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [sharedFilter.scraperId, sharedFilter.startDate, sharedFilter.endDate]);
+
+  useEffect(() => {
+    if (appliedSharedFilterKey.current === sharedFilterKey) return;
+    appliedSharedFilterKey.current = sharedFilterKey;
+    void applyFilter();
+  }, [applyFilter, sharedFilterKey]);
 
   const loadMore = async () => {
     if (!hasNextPage || !nextCursor || loadingMore) return;
@@ -196,10 +216,11 @@ export const AllEventsTab: React.FC = () => {
     key: K,
     value: EventAdminFilter[K] | '',
   ) => {
-    setDraftFilter((current) => ({
-      ...current,
-      [key]: value === '' ? undefined : value,
-    }));
+    setDraftFilter((current) => {
+      const next = { ...current, [key]: value === '' ? undefined : value };
+      draftFilterRef.current = next;
+      return next;
+    });
   };
 
   const filterIsApplied = hasFilters(appliedFilter);
@@ -249,23 +270,6 @@ export const AllEventsTab: React.FC = () => {
           </Form.Select>
         </Form.Group>
         <Form.Group>
-          <Form.Label htmlFor="all-events-scraper">Scraper</Form.Label>
-          <Form.Select
-            id="all-events-scraper"
-            value={draftFilter.scraperId ?? ''}
-            onChange={(event) =>
-              updateDraftFilter('scraperId', event.target.value)
-            }
-          >
-            <option value="">All scrapers</option>
-            {scrapers.map((scraper) => (
-              <option key={scraper.id} value={scraper.id}>
-                {scraper.name}
-              </option>
-            ))}
-          </Form.Select>
-        </Form.Group>
-        <Form.Group>
           <Form.Label htmlFor="all-events-category">Category</Form.Label>
           <Form.Select
             id="all-events-category"
@@ -276,12 +280,16 @@ export const AllEventsTab: React.FC = () => {
             }
             onChange={(event) => {
               const value = event.target.value;
-              setDraftFilter((current) => ({
-                ...current,
+              setDraftFilter((current) => {
+                const next = {
+                  ...current,
                 categoryId:
                   value && value !== '__uncategorized__' ? value : undefined,
                 uncategorized: value === '__uncategorized__' || undefined,
-              }));
+                };
+                draftFilterRef.current = next;
+                return next;
+              });
             }}
           >
             <option value="">All categories</option>
@@ -292,30 +300,6 @@ export const AllEventsTab: React.FC = () => {
               </option>
             ))}
           </Form.Select>
-        </Form.Group>
-        <Form.Group>
-          <Form.Label htmlFor="all-events-start-date">
-            Start date from
-          </Form.Label>
-          <Form.Control
-            id="all-events-start-date"
-            type="date"
-            value={draftFilter.startDate ?? ''}
-            onChange={(event) =>
-              updateDraftFilter('startDate', event.target.value)
-            }
-          />
-        </Form.Group>
-        <Form.Group>
-          <Form.Label htmlFor="all-events-end-date">Start date to</Form.Label>
-          <Form.Control
-            id="all-events-end-date"
-            type="date"
-            value={draftFilter.endDate ?? ''}
-            onChange={(event) =>
-              updateDraftFilter('endDate', event.target.value)
-            }
-          />
         </Form.Group>
         <Button type="submit" variant="primary" disabled={loading}>
           {loading ? 'Loading...' : 'Apply filters'}

@@ -1,10 +1,10 @@
 import cn from 'classnames';
 import { differenceInDays, format, startOfDay } from 'date-fns';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Badge, Card, Col, Form, Nav, Row, Spinner } from 'react-bootstrap';
+import { Badge, Card, Col, Form, Nav, Row, Spinner, Tab } from 'react-bootstrap';
 import { useNavigate } from 'react-router';
 import { CategoriesApi } from '../../api/categories';
-import { EventsApi } from '../../api/events';
+import { EventsApi, type EventReviewFilter } from '../../api/events';
 import { ScrapersApi } from '../../api/scrapers';
 import { SquareButton as Button } from '../../components/button';
 import { FormDate, FormSelect } from '../../components/form';
@@ -25,6 +25,7 @@ import styles from './EventReviewPage.module.css';
 
 interface EventFilter {
   from: string | null;
+  to: string | null;
   scraperId: Guid | null;
   conflictsOnly: boolean;
   hidePublished: boolean;
@@ -32,14 +33,17 @@ interface EventFilter {
 
 export const EventReviewPage: React.FC = () => {
   // Use the updated TypeScript interface name representing the new C# DTO wrapper
-  const [reviewPayloads, setReviewPayloads] = useState<PendingEventReviewDto[]>(
-    [],
-  );
+  const [reviewPayloadsByStatus, setReviewPayloadsByStatus] = useState<
+    Partial<Record<EventStatus, PendingEventReviewDto[]>>
+  >({});
   const [categories, setCategories] = useState<Category[]>([]);
   const [scrapers, setScrapers] = useState<ScraperDefinition[]>([]);
   const [loadingStatus, setLoadingStatus] = useState<EventStatus | null>(null);
   const [initializedStatuses, setInitializedStatuses] = useState<
     Partial<Record<EventStatus, boolean>>
+  >({});
+  const [loadedReviewFilterByStatus, setLoadedReviewFilterByStatus] = useState<
+    Partial<Record<EventStatus, string>>
   >({});
   const [removedTabStatus, setRemovedTabStatus] = useState({
     loading: false,
@@ -49,16 +53,33 @@ export const EventReviewPage: React.FC = () => {
   const [selectedKeepByReview, setSelectedKeepByReview] = useState<
     Record<Guid, Guid>
   >({});
+  const [selectedComparisonMatchByReview, setSelectedComparisonMatchByReview] = useState<
+    Record<Guid, Guid>
+  >({});
   const [activeTab, setActiveTab] = useState<
     'events' | 'pending' | 'published' | 'removed'
   >('events');
 
   const [filter, setFilter] = useState<EventFilter>({
     from: format(new Date(), 'yyyy-MM-dd'),
+    to: null,
     scraperId: null,
     conflictsOnly: false,
     hidePublished: false,
   });
+  const reviewFilterKey = [
+    filter.from ?? '',
+    filter.to ?? '',
+    filter.scraperId ?? '',
+  ].join('|');
+  const reviewRequestFilter: EventReviewFilter = {
+    startDate: filter.from || undefined,
+    endDate: filter.to || undefined,
+    scraperId: filter.scraperId ?? undefined,
+  };
+  const reviewPayloads =
+    reviewPayloadsByStatus[activeTab === 'published' ? 'Published' : 'Pending'] ??
+    [];
 
   const navigate = useNavigate();
   const handleRemovedTabStatusChange = useCallback(
@@ -78,6 +99,9 @@ export const EventReviewPage: React.FC = () => {
           (!filter.from ||
             (startDate &&
               startOfDay(new Date(startDate)) >= new Date(filter.from))) &&
+          (!filter.to ||
+            (startDate &&
+              startOfDay(new Date(startDate)) <= new Date(filter.to))) &&
           (!filter.scraperId || scraperId === filter.scraperId) &&
           (!filter.conflictsOnly || (potentialMatches?.length ?? 0) > 0) &&
           (activeTab === 'published' ||
@@ -95,43 +119,77 @@ export const EventReviewPage: React.FC = () => {
     ({ pendingEvent }) => pendingEvent.status === 'Published',
   ).length;
 
-  const loadData = useCallback(async (status: EventStatus, signal?: AbortSignal) => {
-    setLoadingStatus(status);
-    setReviewPayloads([]);
-    setSelectedKeepByReview({});
-    try {
-      const [reviewData, categoriesData, scrapersData] = await Promise.all([
-        EventsApi.getReview(status, signal),
-        CategoriesApi.getAll(signal),
-        ScrapersApi.getAll(signal),
-      ]);
-      setReviewPayloads(reviewData);
-      setInitializedStatuses((current) => ({ ...current, [status]: true }));
-      setSelectedKeepByReview({});
-      setCategories(
-        categoriesData.sort((a, b) => a.name.localeCompare(b.name)),
-      );
-      setScrapers(scrapersData);
-    } catch (e) {
-      if (!signal?.aborted) {
-        console.error('Failed to sync review portal', e);
+  const loadData = useCallback(
+    async (
+      status: EventStatus,
+      requestFilter: EventReviewFilter,
+      requestFilterKey: string,
+      signal?: AbortSignal,
+    ) => {
+      setLoadingStatus(status);
+      setReviewPayloadsByStatus((current) => ({ ...current, [status]: [] }));
+      try {
+        const reviewData = await EventsApi.getReview(status, requestFilter, signal);
+        setReviewPayloadsByStatus((current) => ({
+          ...current,
+          [status]: reviewData,
+        }));
+        setInitializedStatuses((current) => ({ ...current, [status]: true }));
+        setLoadedReviewFilterByStatus((current) => ({
+          ...current,
+          [status]: requestFilterKey,
+        }));
+      } catch (e) {
+        if (!signal?.aborted) {
+          console.error('Failed to sync review portal', e);
+        }
+      } finally {
+        if (!signal?.aborted) {
+          setLoadingStatus(null);
+        }
       }
-    } finally {
-      if (!signal?.aborted) {
-        setLoadingStatus(null);
-      }
-    }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([
+      CategoriesApi.getAll(controller.signal),
+      ScrapersApi.getAll(controller.signal),
+    ])
+      .then(([categoriesData, scrapersData]) => {
+        setCategories(categoriesData.sort((a, b) => a.name.localeCompare(b.name)));
+        setScrapers(scrapersData);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          console.error('Failed to load event review filters', error);
+        }
+      });
+    return () => controller.abort();
   }, []);
 
   const reloadEvent = useCallback(
     async (eventId: Guid, signal?: AbortSignal) => {
       try {
         const updated = await EventsApi.getById(eventId, signal);
-        setReviewPayloads((prev) =>
-          prev.map((i) =>
-            i.pendingEvent.id == eventId ? { ...i, pendingEvent: updated } : i,
-          ),
-        );
+          setReviewPayloadsByStatus((current) => {
+            const next = { ...current };
+            for (const status of ['Pending', 'Published'] as const) {
+              next[status] = current[status]?.map((payload) => ({
+                ...payload,
+                pendingEvent:
+                  payload.pendingEvent.id === eventId
+                    ? updated
+                    : payload.pendingEvent,
+                potentialMatches: payload.potentialMatches.map((event) =>
+                  event.id === eventId ? updated : event,
+                ),
+              }));
+            }
+            return next;
+          });
       } catch (e) {
         console.error('Failed to reload event', e);
       }
@@ -147,26 +205,32 @@ export const EventReviewPage: React.FC = () => {
       };
     }
 
+    const status = activeTab === 'published' ? 'Published' : 'Pending';
+    if (loadedReviewFilterByStatus[status] === reviewFilterKey) return;
+
     const controller = new AbortController();
-    loadData(
-      activeTab === 'published' ? 'Published' : 'Pending',
-      controller.signal,
-    );
+    loadData(status, reviewRequestFilter, reviewFilterKey, controller.signal);
     return () => {
       controller.abort();
-      const status = activeTab === 'published' ? 'Published' : 'Pending';
       setLoadingStatus((current) => (current === status ? null : current));
     };
-  }, [activeTab, loadData]);
+  }, [
+    activeTab,
+    filter.from,
+    filter.to,
+    filter.scraperId,
+    loadedReviewFilterByStatus,
+    reviewFilterKey,
+    loadData,
+  ]);
 
   return (
-    <section className="container-fluid py-4">
-      <div className={pageStyles.pageHeader}>
+    <section className={cn('container-fluid py-4', styles.page)}>
+      <div className={cn(pageStyles.pageHeader, styles.reviewPageHeader)}>
         <h2>
           Event Review
         </h2>
-        {(activeTab === 'pending' || activeTab === 'published') && (
-          <div className="d-flex gap-3">
+        <div className={styles.headerFilters}>
             <FormSelect
               inline
               label="Scraper"
@@ -183,13 +247,19 @@ export const EventReviewPage: React.FC = () => {
               value={filter.from ?? ''}
               onChange={(from) => setFilter((f) => ({ ...f, from }))}
             />
-          </div>
-        )}
+            <FormDate
+              inline
+              label="To"
+              value={filter.to ?? ''}
+              onChange={(to) => setFilter((f) => ({ ...f, to }))}
+            />
+        </div>
       </div>
 
-      <Nav
-        variant="tabs"
+      <Tab.Container
         activeKey={activeTab}
+        mountOnEnter
+        unmountOnExit={false}
         onSelect={(key) => {
           if (
             key === 'events' ||
@@ -198,9 +268,7 @@ export const EventReviewPage: React.FC = () => {
             key === 'removed'
           ) {
             setActiveTab(key);
-            if (key === 'published') {
-              setFilter((current) => ({ ...current, from: null }));
-            } else if (key === 'pending') {
+            if (key === 'pending') {
               setFilter((current) => ({
                 ...current,
                 from: current.from ?? format(new Date(), 'yyyy-MM-dd'),
@@ -208,8 +276,8 @@ export const EventReviewPage: React.FC = () => {
             }
           }
         }}
-        className="mb-3"
       >
+        <Nav variant="tabs" className={cn('mb-3', styles.reviewTabs)}>
         <Nav.Item>
           <Nav.Link eventKey="events">All events</Nav.Link>
         </Nav.Item>
@@ -219,7 +287,7 @@ export const EventReviewPage: React.FC = () => {
             {loadingStatus === 'Pending' ? (
               <Spinner animation="border" size="sm" className="ms-2" />
             ) : initializedStatuses.Pending ? (
-              ` (${reviewPayloads.length})`
+              ` (${reviewPayloadsByStatus.Pending?.length ?? 0})`
             ) : null}
           </Nav.Link>
         </Nav.Item>
@@ -229,7 +297,9 @@ export const EventReviewPage: React.FC = () => {
             {loadingStatus === 'Published' ? (
               <Spinner animation="border" size="sm" className="ms-2" />
             ) : initializedStatuses.Published ? (
-              ` (${conflictCount})`
+              ` (${reviewPayloadsByStatus.Published?.filter(
+                ({ potentialMatches }) => potentialMatches.length > 0,
+              ).length ?? 0})`
             ) : null}
           </Nav.Link>
         </Nav.Item>
@@ -243,17 +313,32 @@ export const EventReviewPage: React.FC = () => {
             ) : null}
           </Nav.Link>
         </Nav.Item>
-      </Nav>
+        </Nav>
 
-      {activeTab === 'events' ? (
-        <AllEventsTab />
-      ) : activeTab === 'removed' ? (
-        <PotentiallyRemovedEventsTab
-          scrapers={scrapers}
-          onStatusChange={handleRemovedTabStatusChange}
-        />
-      ) : (
-        <>
+        <Tab.Content>
+          <Tab.Pane eventKey="events">
+            <AllEventsTab
+              sharedFilter={{
+                scraperId: filter.scraperId,
+                startDate: filter.from,
+                endDate: filter.to,
+              }}
+            />
+          </Tab.Pane>
+          <Tab.Pane eventKey="removed">
+            <PotentiallyRemovedEventsTab
+              scrapers={scrapers}
+              sharedFilter={{
+                scraperId: filter.scraperId,
+                startDate: filter.from,
+                endDate: filter.to,
+              }}
+              onStatusChange={handleRemovedTabStatusChange}
+            />
+          </Tab.Pane>
+          <Tab.Pane
+            eventKey={activeTab === 'published' ? 'published' : 'pending'}
+          >
       <Card className={styles.reviewControls}>
         <Card.Body>
           <div className={styles.reviewControlsHeader}>
@@ -321,6 +406,9 @@ export const EventReviewPage: React.FC = () => {
               (event) => event.id === selectedKeepId,
             );
             const categoryTarget = selectedKeepEvent ?? pendingEvent;
+            const selectedComparisonMatchId =
+              selectedComparisonMatchByReview[pendingEvent.id] ??
+              potentialMatches[0]?.id;
 
             const resolveSelectedEvent = async () => {
               if (!selectedKeepEvent) return;
@@ -347,6 +435,8 @@ export const EventReviewPage: React.FC = () => {
               } finally {
                 await loadData(
                   activeTab === 'published' ? 'Published' : 'Pending',
+                  reviewRequestFilter,
+                  reviewFilterKey,
                 );
               }
             };
@@ -367,9 +457,36 @@ export const EventReviewPage: React.FC = () => {
                   </div>
                 )}
 
+                {potentialMatches.length > 1 && (
+                  <Form.Group className={styles.mobileComparisonSelector}>
+                    <Form.Label htmlFor={`compare-event-${pendingEvent.id}`}>
+                      Compare with
+                    </Form.Label>
+                    <Form.Select
+                      id={`compare-event-${pendingEvent.id}`}
+                      value={selectedComparisonMatchId}
+                      onChange={(event) =>
+                        setSelectedComparisonMatchByReview((current) => ({
+                          ...current,
+                          [pendingEvent.id]: event.target.value,
+                        }))
+                      }
+                    >
+                      {potentialMatches.map((existingEvent) => (
+                        <option key={existingEvent.id} value={existingEvent.id}>
+                          {existingEvent.title}
+                        </option>
+                      ))}
+                    </Form.Select>
+                  </Form.Group>
+                )}
+
                 <Row className="g-3 align-items-stretch">
                   {/* Left Side: The Raw Incoming Scraped Event */}
-                  <Col lg={hasConflict ? 6 : 12}>
+                  <Col
+                    lg={hasConflict ? 6 : 12}
+                    className={styles.mobileCandidate}
+                  >
                     <div
                       className={cn(styles.reviewChoice, {
                         [styles.selectedReviewChoice]:
@@ -455,7 +572,11 @@ export const EventReviewPage: React.FC = () => {
                     <Col lg={6}>
                       <div className="d-flex flex-column gap-2 h-100 justify-content-center">
                         {potentialMatches.map((existingEvent) => (
-                          <React.Fragment key={existingEvent.id}>
+                          <div
+                            key={existingEvent.id}
+                            className={styles.candidateItem}
+                            data-mobile-active={selectedComparisonMatchId === existingEvent.id}
+                          >
                             <div
                               className={cn(styles.reviewChoice, {
                                 [styles.selectedReviewChoice]:
@@ -519,7 +640,7 @@ export const EventReviewPage: React.FC = () => {
                                 </div>
                               </small>
                             </div>
-                          </React.Fragment>
+                          </div>
                         ))}
                       </div>
                     </Col>
@@ -532,6 +653,7 @@ export const EventReviewPage: React.FC = () => {
                       <div
                         key={existingEvent.id}
                         className={styles.eventComparison}
+                        data-mobile-active={selectedComparisonMatchId === existingEvent.id}
                       >
                         <strong className={styles.comparisonHeading}>
                           Compared with “{existingEvent.title}” [
@@ -575,8 +697,8 @@ export const EventReviewPage: React.FC = () => {
                 )}
 
                 {/* Universal Action Toolbar positioned cleanly underneath the cards */}
-                <div className="d-flex justify-content-between align-items-center mt-3 pt-2 gap-2 border-top border-secondary">
-                  {(!hasConflict || selectedKeepEvent) && <div style={{ width: '200px' }}>
+                <div className={styles.reviewActions}>
+                  {(!hasConflict || selectedKeepEvent) && <div className={styles.categorySelect}>
                     <FormSelect
                       value={
                         categories?.find(
@@ -617,7 +739,13 @@ export const EventReviewPage: React.FC = () => {
                             onClick={() =>
                               EventsApi.patch(pendingEvent.id, {
                                 status: 'Suppressed',
-                              }).then(() => loadData('Pending'))
+                              }).then(() =>
+                                loadData(
+                                  'Pending',
+                                  reviewRequestFilter,
+                                  reviewFilterKey,
+                                ),
+                              )
                             }
                           >
                             <Icon name="archive" /> Reject incoming event
@@ -655,8 +783,9 @@ export const EventReviewPage: React.FC = () => {
           },
         )}
       </div>
-        </>
-      )}
+          </Tab.Pane>
+        </Tab.Content>
+      </Tab.Container>
     </section>
   );
 };
