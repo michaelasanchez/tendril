@@ -123,20 +123,38 @@ export const EventReviewPage: React.FC = () => {
     }
   }, []);
 
-  const reloadEvent = useCallback(
-    async (eventId: Guid, signal?: AbortSignal) => {
+  const reloadReviewEvents = useCallback(
+    async (eventIds: Guid[], signal?: AbortSignal) => {
       try {
-        const updated = await EventsApi.getById(eventId, signal);
-        setReviewPayloads((prev) =>
-          prev.map((i) =>
-            i.pendingEvent.id == eventId ? { ...i, pendingEvent: updated } : i,
+        const updatedEvents = await Promise.all(
+          [...new Set(eventIds)].map((eventId) =>
+            EventsApi.getById(eventId, signal),
           ),
         );
+        const updatedById = new Map(
+          updatedEvents.map((event) => [event.id, event]),
+        );
+        setReviewPayloads((prev) =>
+          prev.map((review) => ({
+            ...review,
+            pendingEvent:
+              updatedById.get(review.pendingEvent.id) ?? review.pendingEvent,
+            potentialMatches: review.potentialMatches.map(
+              (match) => updatedById.get(match.id) ?? match,
+            ),
+          })),
+        );
       } catch (e) {
-        console.error('Failed to reload event', e);
+        console.error('Failed to reload reviewed events', e);
       }
     },
     [],
+  );
+
+  const reloadEvent = useCallback(
+    (eventId: Guid, signal?: AbortSignal) =>
+      reloadReviewEvents([eventId], signal),
+    [reloadReviewEvents],
   );
 
   useEffect(() => {
@@ -317,10 +335,35 @@ export const EventReviewPage: React.FC = () => {
             const isSuppressed = pendingEvent.status === 'Suppressed';
             const selectedKeepId = selectedKeepByReview[pendingEvent.id];
             const reviewEvents = [pendingEvent, ...potentialMatches];
+            const requiresKeepSelection =
+              hasConflict &&
+              (activeTab !== 'pending' || reviewEvents.length > 2);
             const selectedKeepEvent = reviewEvents.find(
               (event) => event.id === selectedKeepId,
             );
             const categoryTarget = selectedKeepEvent ?? pendingEvent;
+
+            const resolvePendingAction = async (
+              action: 'publish' | 'replace' | 'reject',
+            ) => {
+              try {
+                if (action === 'replace') {
+                  await EventsApi.supersedeAndPublish(
+                    pendingEvent.id,
+                    potentialMatches.map((match) => match.id),
+                  );
+                  await reloadReviewEvents(reviewEvents.map((event) => event.id));
+                  return;
+                }
+
+                await EventsApi.patch(pendingEvent.id, {
+                  status: action === 'publish' ? 'Published' : 'Suppressed',
+                });
+                await reloadReviewEvents(reviewEvents.map((event) => event.id));
+              } catch (error) {
+                console.error('Failed to resolve duplicate review', error);
+              }
+            };
 
             const resolveSelectedEvent = async () => {
               if (!selectedKeepEvent) return;
@@ -345,9 +388,7 @@ export const EventReviewPage: React.FC = () => {
               } catch (error) {
                 console.error('Failed to resolve duplicate review', error);
               } finally {
-                await loadData(
-                  activeTab === 'published' ? 'Published' : 'Pending',
-                );
+                await reloadReviewEvents(reviewEvents.map((event) => event.id));
               }
             };
 
@@ -400,7 +441,7 @@ export const EventReviewPage: React.FC = () => {
                             'Unknown Scraper'}
                           )
                         </Badge>
-                        {hasConflict && (
+                        {requiresKeepSelection && (
                           <Button
                             size="sm"
                             variant={
@@ -475,27 +516,29 @@ export const EventReviewPage: React.FC = () => {
                                   : 'LIVE PUBLISHED (ID: '}
                                 {existingEvent.id.substring(0, 5)})
                               </Badge>
-                              <Button
-                                size="sm"
-                                variant={
-                                  selectedKeepId === existingEvent.id
-                                    ? 'success'
-                                    : 'outline-success'
-                                }
-                                aria-pressed={
-                                  selectedKeepId === existingEvent.id
-                                }
-                                onClick={() =>
-                                  setSelectedKeepByReview((current) => ({
-                                    ...current,
-                                    [pendingEvent.id]: existingEvent.id,
-                                  }))
-                                }
-                              >
-                                {selectedKeepId === existingEvent.id
-                                  ? 'Selected to keep'
-                                  : 'Keep this event'}
-                              </Button>
+                              {requiresKeepSelection && (
+                                <Button
+                                  size="sm"
+                                  variant={
+                                    selectedKeepId === existingEvent.id
+                                      ? 'success'
+                                      : 'outline-success'
+                                  }
+                                  aria-pressed={
+                                    selectedKeepId === existingEvent.id
+                                  }
+                                  onClick={() =>
+                                    setSelectedKeepByReview((current) => ({
+                                      ...current,
+                                      [pendingEvent.id]: existingEvent.id,
+                                    }))
+                                  }
+                                >
+                                  {selectedKeepId === existingEvent.id
+                                    ? 'Selected to keep'
+                                    : 'Keep this event'}
+                                </Button>
+                              )}
                               <ReviewEventCard e={existingEvent} />
                             </div>
                             <div>
@@ -576,30 +619,32 @@ export const EventReviewPage: React.FC = () => {
 
                 {/* Universal Action Toolbar positioned cleanly underneath the cards */}
                 <div className="d-flex justify-content-between align-items-center mt-3 pt-2 gap-2 border-top border-secondary">
-                  {(!hasConflict || selectedKeepEvent) && <div style={{ width: '200px' }}>
-                    <FormSelect
-                      value={
-                        categories?.find(
-                          (c) => c.name === categoryTarget.categoryName,
-                        )?.id ?? ''
-                      }
-                      options={[
-                        { value: '', label: 'Select Category' },
-                        ...categories.map((c) => ({
-                          value: c.id,
-                          label: c.name,
-                        })),
-                      ]}
-                      onChange={(val) =>
-                        EventsApi.patch(categoryTarget.id, {
-                          categoryId: val,
-                        }).then(() => reloadEvent(categoryTarget.id))
-                      }
-                    />
-                  </div>}
+                  {(!requiresKeepSelection || selectedKeepEvent) && (
+                    <div style={{ width: '200px' }}>
+                      <FormSelect
+                        value={
+                          categories?.find(
+                            (c) => c.name === categoryTarget.categoryName,
+                          )?.id ?? ''
+                        }
+                        options={[
+                          { value: '', label: 'Select Category' },
+                          ...categories.map((c) => ({
+                            value: c.id,
+                            label: c.name,
+                          })),
+                        ]}
+                        onChange={(val) =>
+                          EventsApi.patch(categoryTarget.id, {
+                            categoryId: val,
+                          }).then(() => reloadEvent(categoryTarget.id))
+                        }
+                      />
+                    </div>
+                  )}
 
                   <div className="d-flex gap-2">
-                    {hasConflict ? (
+                    {requiresKeepSelection ? (
                       <>
                         <Button
                           className="btn-success"
@@ -615,14 +660,33 @@ export const EventReviewPage: React.FC = () => {
                           <Button
                             className="btn-secondary"
                             onClick={() =>
-                              EventsApi.patch(pendingEvent.id, {
-                                status: 'Suppressed',
-                              }).then(() => loadData('Pending'))
+                              void resolvePendingAction('reject')
                             }
                           >
                             <Icon name="archive" /> Reject incoming event
                           </Button>
                         )}
+                      </>
+                    ) : hasConflict ? (
+                      <>
+                        <Button
+                          className="btn-success"
+                          onClick={() => void resolvePendingAction('publish')}
+                        >
+                          <Icon name="publish" /> Approve &amp; Publish New
+                        </Button>
+                        <Button
+                          className="btn-info"
+                          onClick={() => void resolvePendingAction('replace')}
+                        >
+                          <Icon name="merge" /> Replace
+                        </Button>
+                        <Button
+                          className="btn-secondary"
+                          onClick={() => void resolvePendingAction('reject')}
+                        >
+                          <Icon name="archive" /> Archive / Reject
+                        </Button>
                       </>
                     ) : (
                       <>

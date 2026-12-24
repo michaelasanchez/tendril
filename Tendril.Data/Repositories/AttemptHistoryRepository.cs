@@ -145,6 +145,27 @@ public class AttemptHistoryRepository(TendrilDbContext db) : IAttemptHistoryRepo
         };
     }
 
+    public async Task<List<Guid>> GetEventIdsSeenByAttemptAsync(
+        Guid attemptId,
+        CancellationToken ct = default)
+    {
+        var rawEventIds = await db.RawEvents
+            .Where(x => x.ScraperAttemptHistoryId == attemptId && x.EventId.HasValue)
+            .Select(x => x.EventId.GetValueOrDefault())
+            .Distinct()
+            .ToListAsync(ct);
+
+        var lastSeenEventIds = await db.Events
+            .Where(x => x.LastSeenAttemptId == attemptId)
+            .Select(x => x.Id)
+            .ToListAsync(ct);
+
+        return rawEventIds
+            .Concat(lastSeenEventIds)
+            .Distinct()
+            .ToList();
+    }
+
     public async Task<List<EventRevision>> GetRevisionsByAttemptAsync(Guid attemptId, CancellationToken ct = default)
     {
         return await db.EventRevisions

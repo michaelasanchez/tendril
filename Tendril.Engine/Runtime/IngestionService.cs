@@ -289,6 +289,7 @@ public class IngestionService(
         if (existingEvent is not null)
         {
             existingEvent.LastSeenAttemptId = attemptId;
+            rawEvent.EventId = existingEvent.Id;
 
             var revisions = ReviseEventFields(existingEvent, mappedEvent);
 

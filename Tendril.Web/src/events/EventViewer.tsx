@@ -27,6 +27,7 @@ interface Props {
   loadEvents: () => Promise<void>;
   selectedIds?: ReadonlySet<Guid>;
   onToggleSelection?: (eventId: Guid) => void;
+  seenEventIds?: ReadonlySet<Guid>;
 }
 
 const sameTagIds = (left: Guid[], right: Guid[]) =>
@@ -42,6 +43,7 @@ export const EventViewer: React.FC<Props> = ({
   loadEvents,
   selectedIds,
   onToggleSelection,
+  seenEventIds,
 }) => {
   const [eventTagDrafts, setEventTagDrafts] = useState<Record<Guid, Guid[]>>(
     {},
@@ -186,7 +188,14 @@ export const EventViewer: React.FC<Props> = ({
                   }}
                 >
                   <div>
-                    <h3>{eventItem.title}</h3>
+                    <div className="d-flex flex-wrap align-items-center gap-2">
+                      <h3 className="mb-0">{eventItem.title}</h3>
+                      {seenEventIds?.has(eventItem.id) && (
+                        <Badge bg="info" text="dark">
+                          Seen on last successful run
+                        </Badge>
+                      )}
+                    </div>
                     <div className="d-flex flex-wrap align-items-center gap-1 mb-2">
                       {eventItem.tagIds?.length > 0 && (
                         <>

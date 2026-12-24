@@ -26,6 +26,10 @@ public interface IAttemptHistoryRepository
         Guid? cursor,
         CancellationToken ct = default);
 
+    Task<List<Guid>> GetEventIdsSeenByAttemptAsync(
+        Guid attemptId,
+        CancellationToken ct = default);
+
     Task<List<EventRevision>> GetRevisionsByAttemptAsync(Guid attemptId, CancellationToken ct = default);
 
     Task<List<EventRevision>> GetAuditTrailByEventAsync(Guid eventId, CancellationToken ct = default);

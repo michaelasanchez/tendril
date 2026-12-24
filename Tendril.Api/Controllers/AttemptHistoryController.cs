@@ -143,6 +143,15 @@ public sealed class AttemptHistoryController(IAttemptHistoryRepository query) : 
         });
     }
 
+    [HttpGet("{attemptId:guid}/event-ids")]
+    public async Task<ActionResult<IReadOnlyList<Guid>>> GetEventIdsSeenByAttempt(
+        Guid attemptId,
+        CancellationToken ct)
+    {
+        var eventIds = await query.GetEventIdsSeenByAttemptAsync(attemptId, ct);
+        return Ok(eventIds);
+    }
+
     [HttpGet("{attemptId:guid}/revisions")]
     public async Task<ActionResult<List<EventRevisionDto>>> GetRevisions(
         Guid attemptId,

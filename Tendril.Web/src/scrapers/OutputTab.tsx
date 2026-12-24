@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Card, Form, Modal } from 'react-bootstrap';
 import { EventGroupsApi } from '../api/eventGroups';
 import { EventsApi } from '../api/events';
+import { ScrapersApi } from '../api/scrapers';
 import { TagApi } from '../api/tags';
 import { SquareButton as Button } from '../components/button';
 import { FormCheck, FormSelect } from '../components/form';
@@ -18,6 +19,7 @@ interface Props {
   categories: Category[];
   events: Event[];
   loadEvents: () => Promise<void>;
+  lastSuccessfulAttemptId: Guid | null;
 }
 
 interface ShowStatus {
@@ -66,6 +68,7 @@ export const OutputTab: React.FC<Props> = ({
   categories,
   events,
   loadEvents,
+  lastSuccessfulAttemptId,
 }) => {
   const [show, setShow] = useState<Show>({
     status: {
@@ -93,6 +96,32 @@ export const OutputTab: React.FC<Props> = ({
   const [tagIdsToAssign, setTagIdsToAssign] = useState<Guid[]>([]);
   const [assigningTags, setAssigningTags] = useState(false);
   const [assignTagsError, setAssignTagsError] = useState<string | null>(null);
+  const [seenInLastSuccessfulAttemptIds, setSeenInLastSuccessfulAttemptIds] =
+    useState<Set<Guid>>(() => new Set());
+
+  useEffect(() => {
+    setSeenInLastSuccessfulAttemptIds(new Set());
+    if (!lastSuccessfulAttemptId) return;
+
+    const controller = new AbortController();
+    ScrapersApi.getEventIdsSeenByAttempt(
+      lastSuccessfulAttemptId,
+      controller.signal,
+    )
+      .then((eventIds) =>
+        setSeenInLastSuccessfulAttemptIds(new Set(eventIds)),
+      )
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          console.error(
+            'Failed to load events seen in the last successful attempt',
+            error,
+          );
+        }
+      });
+
+    return () => controller.abort();
+  }, [lastSuccessfulAttemptId]);
 
   useEffect(() => {
     if (scraperId !== 'new') {
@@ -627,6 +656,7 @@ export const OutputTab: React.FC<Props> = ({
         loadEvents={loadEvents}
         selectedIds={selectedIds}
         onToggleSelection={toggleEventSelection}
+        seenEventIds={seenInLastSuccessfulAttemptIds}
       />
       <Modal
         show={showTagModal}

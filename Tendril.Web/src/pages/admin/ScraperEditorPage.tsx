@@ -85,6 +85,17 @@ export const ScraperEditorPage: React.FC<ScraperEditorPage> = ({}) => {
   /* Attempts */
   const [attempts, setAttempts] = useState<ScraperAttemptHistory[]>([]);
 
+  const lastSuccessfulAttemptId =
+    attempts.reduce<ScraperAttemptHistory | null>(
+      (latest, attempt) =>
+        attempt.status === 'Succeeded' &&
+        (!latest ||
+          Date.parse(attempt.startTimeUtc) > Date.parse(latest.startTimeUtc))
+          ? attempt
+          : latest,
+      null,
+    )?.id ?? null;
+
   const loadAttemptHistories = useCallback(async () => {
     if (!scraperId) return;
     const attempts =
@@ -414,6 +425,7 @@ export const ScraperEditorPage: React.FC<ScraperEditorPage> = ({}) => {
               categories={categories}
               events={events}
               loadEvents={loadEvents}
+              lastSuccessfulAttemptId={lastSuccessfulAttemptId}
             />
           </Tab.Pane>
           <Tab.Pane eventKey="event-groups">

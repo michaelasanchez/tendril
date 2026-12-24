@@ -220,6 +220,13 @@ export const ScrapersApi = {
     );
   },
 
+  getEventIdsSeenByAttempt(
+    attemptId: string,
+    signal?: AbortSignal,
+  ): Promise<Guid[]> {
+    return apiGet(`/attempt-histories/${attemptId}/event-ids`, signal);
+  },
+
   // Gets the list of actual changes made during a run
   getRevisionsByAttempt(
     attemptId: string,
