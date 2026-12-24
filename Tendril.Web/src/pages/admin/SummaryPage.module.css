@@ -1,6 +1,7 @@
 .Grid {
   display: grid;
-  grid-template-columns: minmax(120px, auto) repeat(10, 1fr);
+  width: 100%;
+  grid-auto-rows: minmax(2.5rem, auto);
   gap: 1px;
   border: 1px solid #ccc;
   overflow-x: auto;

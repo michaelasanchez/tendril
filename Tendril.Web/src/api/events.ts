@@ -44,6 +44,12 @@ export interface EventFilter {
   venueIds?: Guid[];
 }
 
+export interface EventReviewFilter {
+  startDate?: string;
+  endDate?: string;
+  scraperId?: Guid;
+}
+
 export const EventsApi = {
   search(
     filter: EventFilter | null,
@@ -112,9 +118,14 @@ export const EventsApi = {
 
   getReview(
     status: EventStatus = 'Pending',
+    filter: EventReviewFilter = {},
     signal?: AbortSignal,
   ): Promise<PendingEventReviewDto[]> {
-    return apiGet(`/events/pending?status=${status}`, signal);
+    const params = new URLSearchParams({ status });
+    if (filter.startDate) params.set('startDate', filter.startDate);
+    if (filter.endDate) params.set('endDate', filter.endDate);
+    if (filter.scraperId) params.set('scraperId', filter.scraperId);
+    return apiGet(`/events/pending?${params.toString()}`, signal);
   },
 
   getPotentiallyRemoved(signal?: AbortSignal): Promise<PotentiallyRemovedEvent[]> {

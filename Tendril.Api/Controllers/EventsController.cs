@@ -207,9 +207,17 @@ public class EventsController(
     [HttpGet("pending")]
     public async Task<ActionResult<IEnumerable<PendingEventReviewDto>>> GetPendingReview(
         [FromQuery] EventStatus status = EventStatus.Pending,
+        [FromQuery] DateTimeOffset? startDate = null,
+        [FromQuery] DateTimeOffset? endDate = null,
+        [FromQuery] Guid? scraperId = null,
         CancellationToken cancellationToken = default)
     {
-        var pendingEvents = await events.GetByStatus(status, cancellationToken);
+        var pendingEvents = await events.GetByStatus(
+            status,
+            startDate,
+            endDate,
+            scraperId,
+            cancellationToken);
 
         var reviewList = new List<PendingEventReviewDto>();
 
